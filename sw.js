@@ -1,5 +1,5 @@
-// Cucina di casa 1.5.1: l'app funziona anche senza rete
-const C = 'cdc-1.5.1';
+// Cucina di casa 1.6.1: l'app funziona anche senza rete
+const C = 'cdc-1.6.1';
 const SHELL = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 // i file della versione nuova si scaricano sempre dal sito, mai da copie vecchie in memoria
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });

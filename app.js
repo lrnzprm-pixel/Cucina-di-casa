@@ -1,4 +1,4 @@
-/* Cucina di casa 1.5.1 */
+/* Cucina di casa 1.6.1 */
 (function () {
 'use strict';
 /* Cucina di casa: lettura degli ingredienti (quantità, nome, reparto) e stima di kcal e macro.
@@ -73,7 +73,7 @@ const NUTRI = (function () {
     ['strozzapret', 'Strozzapreti', 'R', 355, 12.5, 72, 1.5, 0, 365, 'dispensa'],
     ['calamarat', 'Calamarata', 'R', 355, 12.5, 72, 1.5, 0, 365, 'dispensa'],
     ['zite|ziti\\b', 'Ziti', 'R', 355, 12.5, 72, 1.5, 0, 365, 'dispensa'],
-    ['busiat|trofie|orecchiett|pacche|paccher|mezze maniche|sedanin|caserecc|tubett|ditalin|conchigli|maccheron|trenne|maltagliat', 'Pasta corta', 'R', 355, 12.5, 72, 1.5, 0, 365, 'dispensa'],
+    ['busiat|trofie|orecchiett|pacche|paccher|mezze maniche|sedanin|caserecc|tubett|ditalin|conchigli|maccheron|trenne|maltagliat|tortiglion|garganell|cavatell|mafald|anellin|stellin|ruote|eliche|radiator', 'Pasta corta', 'R', 355, 12.5, 72, 1.5, 0, 365, 'dispensa'],
     ['pasta', 'Pasta', 'R', 355, 12.5, 72, 1.5, 0, 365, 'dispensa'],
     ['cous ?cous|bulgur', 'Cous cous', 'R', 355, 12.5, 72, 1.5, 0, 365, 'dispensa'],
     ['farro', 'Farro', 'R', 335, 13, 67, 2.5, 0, 365, 'dispensa'],
@@ -211,9 +211,9 @@ const NUTRI = (function () {
     ['fich', 'Fichi', 'V', 70, 0.9, 16, 0.3, 50, 3, 'frigo'],
     ['castagn', 'Castagne', 'V', 190, 3, 40, 2, 0, 10, 'dispensa'],
     // frutta secca e semi
-    ['noci|walnut|gherigli', 'Noci', 'B', 690, 15, 3.5, 66, 0, 180, 'dispensa'],
-    ['mandorl|almond', 'Mandorle', 'B', 600, 22, 5, 52, 0, 180, 'dispensa'],
-    ['nocciol|hazel', 'Nocciole', 'B', 650, 14, 7, 61, 0, 180, 'dispensa'],
+    ['noci|walnut|gherigli', 'Noci', 'B', 690, 15, 3.5, 66, 4.5, 180, 'dispensa'],
+    ['mandorl|almond', 'Mandorle', 'B', 600, 22, 5, 52, 1.2, 180, 'dispensa'],
+    ['nocciol|hazel', 'Nocciole', 'B', 650, 14, 7, 61, 1.4, 180, 'dispensa'],
     ['pinol|pine nut', 'Pinoli', 'B', 670, 14, 4, 68, 0, 180, 'dispensa'],
     ['pistacch', 'Pistacchi', 'B', 600, 20, 8, 46, 0, 180, 'dispensa'],
     ['arachid|peanut', 'Arachidi', 'B', 600, 25, 9, 50, 0, 180, 'dispensa'],
@@ -443,7 +443,7 @@ const MM = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott'
 const COURSES = ['Antipasti', 'Colazione', 'Contorno', 'Dolce', 'Piatto unico', 'Primo', 'Secondo'];
 const DEF_SETTINGS = {
   goals: { def: { k: 1940, C: 200, P: 150, F: 60 }, days: { 6: { k: 2185, C: 250, P: 150, F: 65 }, 0: { k: 2185, C: 250, P: 150, F: 65 } }, fi: 38, su: 78, na: 2300 },
-  family: { partner: 0.8, kids: [0.5, 0.5] },
+  family: { partner: 0.6667, kids: [0.4, 0.4], ref: { cer: 150, leg: 80, car: 200, pes: 200, uova: 2 } },
   gofun: { food: null, start: null, plan: [3, 2, 2, 1, 1, 0] },
   habits: { breakfasts: [], sundayBreakfast: null, snacks: [], fruit: null, gofun: null, quickDinners: {} }
 };
@@ -559,7 +559,7 @@ function prepRecipe(r) {
 /* ---------- valori nutrizionali ---------- */
 function foodVals(f, q) { const base = f.u === 'pz' ? 1 : 100; const o = V0(); for (const x in o) o[x] = ((f.per[x] || 0) * q) / base; return o; }
 function mealVals(m, f = 1) { const o = V0(); for (const [fid, q] of m.items) { const fd = S.fmap[fid]; if (fd) vadd(o, foodVals(fd, q * f)); } if (m.v) vadd(o, vmul(Object.assign(V0(), m.v), f)); return o; }
-function recipeVals(r, f = 1) { const n = r && r.nut; if (!n) return V0(); return { k: n.k * f, P: n.P * f, C: n.C * f, F: n.F * f, fi: 0, su: 0, na: 0 }; }
+function recipeVals(r, f = 1) { const n = r && r.nut; if (!n) return V0(); f *= pScale(r); return { k: n.k * f, P: n.P * f, C: n.C * f, F: n.F * f, fi: 0, su: 0, na: 0 }; }
 function itemVals(it) {
   if (it.t === 'recipe') return recipeVals(S.rmap[it.ref], it.f || 1);
   if (it.t === 'meal') { const m = S.mmap[it.ref]; return m ? mealVals(m, it.f || 1) : V0(); }
@@ -619,6 +619,7 @@ async function importPack(pack, mode) {
   S.recipes = mergeCore(recs);
   S.plan = pack.plan || {}; S.shop = pack.shop || { items: [] }; S.pantry = pack.pantry || [];
   S.days = pack.days || {};
+  migratePortions();
   reindex();
   await Store.put('kv', 'settings', S.settings); await Store.put('kv', 'foods', S.foods); await Store.put('kv', 'meals', S.meals);
   await Store.put('kv', 'recipes', S.recipes.filter(r => r.origin !== 'core' || r.edited));
@@ -723,16 +724,16 @@ function thumb(r, cls = 'th') { const s = r && r.img ? imgSrc(r.img) : ''; retur
 function logEntry(k, meal, e) { const d = dayLog(k); e.id = e.id || 'e' + uid(); d[meal].push(e); save.day(k); return e; }
 function entryFromItem(it) { return { kind: it.t, ref: it.ref, n: itemName(it), f: it.f || 1, q: it.q || null, v: itemVals(it), plan: it.id }; }
 function logFromPlan(k, meal, it) {
-  const e = logEntry(k, meal, entryFromItem(it));
+  const e = it.t === 'recipe' || it.t === 'meal' ? logDish(k, meal, it.t, it.ref, it.f || 1, it.id) : logEntry(k, meal, entryFromItem(it));
   it.done = true; it.logId = e.id; save.plan();
-  if (it.cook === 'tutti' || it.cook === 'me') { const used = consumePantry(it); if (used.length) toast('Dispensa aggiornata: ' + used.slice(0, 3).join(', ').toLowerCase() + (used.length > 3 ? '…' : '')); }
+  if (it.cook === 'tutti' || it.cook === 'me') { const before = clone(S.pantry); const used = consumePantry(it); if (used.length) toast('Dispensa aggiornata: ' + used.slice(0, 3).join(', ').toLowerCase() + (used.length > 3 ? '…' : ''), pantryUndo({ before })); }
 }
 function unlogPlan(k, meal, it) {
   const d = dayLog(k); d[meal] = d[meal].filter(e => e.id !== it.logId && e.plan !== it.id); it.done = false; delete it.logId; save.day(k); save.plan();
 }
 function removeEntry(k, meal, id) {
   const d = dayLog(k); const e = d[meal].find(x => x.id === id); d[meal] = d[meal].filter(x => x.id !== id); save.day(k);
-  if (e && e.plan) { const it = (planDay(k)[meal] || []).find(x => x.id === e.plan); if (it) { it.done = false; delete it.logId; save.plan(); } }
+  if (e && e.plan && !d[meal].some(x => x.plan === e.plan)) { const it = (planDay(k)[meal] || []).find(x => x.id === e.plan); if (it) { it.done = false; delete it.logId; save.plan(); } }
 }
 function streak() {
   let n = 0, k = today(); if (!dayHas(k)) k = addD(k, -1);
@@ -770,7 +771,7 @@ function mealCard(k, m, l) {
     <button class="ib" data-a="mealmenu" data-m="${m}" aria-label="Altre azioni">${IC.dots}</button><button class="pill" data-a="add" data-m="${m}">Registra</button></div>`;
   if (ents.length || plan.length) {
     h += '<div class="ml">';
-    for (const e of ents) h += `<button class="ent" data-a="editent" data-m="${m}" data-id="${e.id}"><span class="en">${esc(e.n)}<small>${esc(entSub(e))}</small></span><span class="ek">${fmt(e.v.k)}</span></button>`;
+    h += entriesHtml(ents, m);
     for (const it of plan) { const v = itemVals(it); h += `<div class="ent plan"><button class="ck" data-a="logplan" data-m="${m}" data-id="${it.id}" aria-label="Registra">${IC.check}</button><button class="en" data-a="planitem" data-k="${k}" data-m="${m}" data-id="${it.id}">${esc(itemName(it))}<small>Dal piano · ${esc(planSub(it))}</small></button><span class="ek">${fmt(v.k)}</span></div>`; }
     h += '</div>';
   }
@@ -791,6 +792,7 @@ function planSub(it) {
   else if (it.cook === 'fuori') parts.push('fuori o take away');
   if ((it.f || 1) !== 1) parts.push('porzione ×' + fmt(it.f, 2));
   if (it.t === 'food') { const f = S.fmap[it.ref]; if (f) parts.push(qtyText(it.q || f.sv, f.u, f.ul)); }
+  const pg = it.t === 'recipe' ? plateGrams(it) : 0; if (pg) parts.push('il tuo piatto ' + fmt(pg) + ' g');
   return parts.join(' · ') || '1 porzione';
 }
 function gofunLimit(wk) { const g = S.settings.gofun; if (!g || !g.start || !g.plan) return null; const i = Math.floor(dayDiff(g.start, wk) / 7); if (i < 0) return g.plan[0]; return g.plan[Math.min(i, g.plan.length - 1)]; }
@@ -820,7 +822,7 @@ function addResults(p) {
   const match = s => !q || q.split(/\s+/).every(w => norm(s).includes(w));
   const rowF = f => `<div class="row"><button class="rn" data-a="food" data-id="${esc(f.id)}"><b>${esc(f.n)}</b><small>${esc(foodSub(f))}</small></button><button class="plusb" data-a="qadd" data-id="${esc(f.id)}" aria-label="Aggiungi">${IC.plus}</button></div>`;
   const rowM = m => { const v = mealVals(m); return `<div class="row"><button class="rn" data-a="mealt" data-id="${m.id}"><b>${esc(m.n)}</b><small>${fmt(v.k)} cal, ${m.items.length ? m.items.length + ' alimenti' : 'stima'}${m.out ? ' · fuori o take away' : ''}</small></button><button class="plusb" data-a="qaddm" data-id="${m.id}" aria-label="Aggiungi">${IC.plus}</button></div>`; };
-  const rowR = r => `<div class="row"><button class="rn rr" data-a="recipe" data-id="${esc(r.id)}">${thumb(r, 'th sm')}<span><b>${esc(r.title)}</b><small>${r.nut ? fmt(r.nut.k) + ' cal a porzione · P ' + fmt(r.nut.P) + 'g' : 'valori non disponibili'}</small></span></button><button class="plusb" data-a="qaddr" data-id="${esc(r.id)}" aria-label="Aggiungi">${IC.plus}</button></div>`;
+  const rowR = r => `<div class="row"><button class="rn rr" data-a="recipe" data-id="${esc(r.id)}">${thumb(r, 'th sm')}<span><b>${esc(r.title)}</b><small>${r.nut ? fmt(recipeVals(r).k) + ' cal a porzione · P ' + fmt(recipeVals(r).P) + 'g' : 'valori non disponibili'}</small></span></button><button class="plusb" data-a="qaddr" data-id="${esc(r.id)}" aria-label="Aggiungi">${IC.plus}</button></div>`;
   if (t === 'tutti') {
     if (q) {
       const fs = S.foods.filter(f => match(f.n + ' ' + f.b)).slice(0, 30); const ms = S.meals.filter(m => match(m.n)); const rs = p.target === 'meal' ? [] : S.recipes.filter(r => match(r.title)).slice(0, 12);
@@ -874,7 +876,7 @@ function offToFood(p, code) {
 function offLink(f) { const c = String(f.barcode || '').replace(/\D/g, ''); return c.length >= 8 ? `<a class="offl" href="https://it.openfoodfacts.org/product/${c}" target="_blank" rel="noopener">Scheda su Open Food Facts ↗</a>` : ''; }
 function viewFood(p) {
   const f = p.food || S.fmap[p.fid]; if (!f) return '<p class="empty">Alimento non trovato.</p>';
-  if (p.n == null) { p.n = 1; p.size = p.q ? p.q : f.sv; }
+  if (p.n == null) { if (p.eid && p.q && f.u !== 'pz') { p.n = Math.round(p.q * 10) / 10; p.size = 1; } else { p.n = 1; p.size = p.q ? p.q : f.sv; } } // una voce già nel diario: scrivi direttamente i grammi
   const q = p.n * p.size; const v = foodVals(f, q); const g = goalFor(p.k);
   const kc = Math.max(1, v.C * 4 + v.F * 9 + v.P * 4);
   const sizes = f.u === 'pz' ? [[1, '1 ' + f.ul]] : [[f.sv, fmt(f.sv, 1) + ' ' + f.u + (f.svl ? ' (' + f.svl + ')' : '')], [100, '100 ' + f.u], [1, '1 ' + f.u]].filter((x, i, a) => a.findIndex(y => y[0] === x[0]) === i);
@@ -884,10 +886,11 @@ function viewFood(p) {
   <div class="wrap fd"><div class="fdn"><h2>${esc(f.n)}${f.b ? ` <span>(${esc(f.b)})</span>` : ''}</h2>${f.src === 'off' && !S.fmap[f.id] ? `<small>Da Open Food Facts${f.barcode ? ' · ' + esc(f.barcode) : ''}</small>` : ''}${offLinks(f)}</div>
   <div class="frows">
     ${p.target === 'meal' ? '' : `<label class="fr"><span>Pasto</span><select id="fdm">${MEALS.map(([m, l]) => `<option value="${m}" ${p.m === m ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`}
-    <label class="fr"><span>Numero di porzioni</span><input id="fdn" type="number" inputmode="decimal" step="0.25" min="0.05" value="${p.n}"></label>
+    <label class="fr"><span>${p.size === 1 && f.u !== 'pz' ? (f.u === 'ml' ? 'Millilitri' : 'Grammi') : 'Numero di porzioni'}</span><input id="fdn" type="number" inputmode="decimal" step="${p.size === 1 && f.u !== 'pz' ? 1 : 0.25}" min="0.05" value="${p.n}"></label>
     <label class="fr"><span>Dimensione della porzione</span><select id="fds">${sizes.map(([s, l]) => `<option value="${s}" ${s === p.size ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
   </div>`;
   if (!p.eid && p.target !== 'plan' && p.target !== 'meal') h += `<div class="multi"><div class="lab">Aggiungi a più giorni</div><div class="wkstrip light">${[0, 1, 2, 3, 4, 5, 6].map(i => { const dk = addD(wk, i); const on = (p.days || [p.k]).includes(dk); return `<button class="dd${on ? ' on' : ''}" data-a="fdday" data-k="${dk}"><span>${GG[k2d(dk).getDay()]}</span><b>${k2d(dk).getDate()}</b></button>`; }).join('')}</div></div>`;
+  h += foodPanHtml(p, f, q);
   const pc = x => Math.round(x / kc * 100);
   h += `<div class="fsum card">${ring(v.k, [[v.C * 4, 'var(--carb)'], [v.F * 9, 'var(--fat)'], [v.P * 4, 'var(--prot)']])}
     <div class="fm c"><i>${pc(v.C * 4)}%</i><b>${fmt(v.C, 1)} g</b><span>Carboidrati</span></div><div class="fm f"><i>${pc(v.F * 9)}%</i><b>${fmt(v.F, 1)} g</b><span>Grassi</span></div><div class="fm p"><i>${pc(v.P * 4)}%</i><b>${fmt(v.P, 1)} g</b><span>Proteine</span></div></div>
@@ -907,12 +910,13 @@ function foodOk(p) {
   f.uses = (f.uses || 0) + 1; f.last = today(); save.foods();
   if (p.target === 'meal') { addToMealDraft([[f.id, q]], f.n); pop(S.stack.length - 1 - mealEditorPage()); return; }
   if (p.target === 'plan') { planDay(p.k)[m].push({ id: 'p' + uid(), t: 'food', ref: f.id, q, f: 1, cook: 'me', lock: true }); save.plan(); pop(S.stack.length - (S.stack.findIndex(x => x.p === 'add'))); toast('Aggiunto al piano'); return; }
-  if (p.eid) { const d = dayLog(p.k); const e = (d[p.em] || []).find(x => x.id === p.eid); if (e) { d[p.em] = d[p.em].filter(x => x !== e); e.q = q; e.u = f.u; e.v = foodVals(f, q); e.n = f.n; d[m].push(e); save.day(p.k); } pop(); toast('Voce aggiornata'); return; }
-  for (const k of (p.days || [p.k])) logEntry(k, m, { kind: 'food', ref: f.id, n: f.n, q, u: f.u, v: foodVals(f, q) });
+  if (p.eid) { const d = dayLog(p.k); const e = (d[p.em] || []).find(x => x.id === p.eid); if (e) { e.q = q; e.u = f.u; e.v = foodVals(f, q); e.n = f.n; if (e.iv) e.ig = f.u === 'pz' ? (f.pw ? q * f.pw : e.ig) : q; if (m !== p.em) { d[p.em] = d[p.em].filter(x => x !== e); delete e.grp; delete e.plan; d[m].push(e); } save.day(p.k); } pop(); toast('Voce aggiornata'); return; }
+  const days = p.days || [p.k]; for (const k of days) logEntry(k, m, { kind: 'food', ref: f.id, n: f.n, q, u: f.u, v: foodVals(f, q) });
+  const res = p.pan ? pantryApply([foodTakeLine(f, q * days.length)]) : null;
   const n = S.stack.findIndex(x => x.p === 'add'); pop(n >= 0 ? S.stack.length - n : 1);
-  toast(`${f.n} registrato`);
+  if (res) pantryToast(`${f.n} registrato`, res); else toast(`${f.n} registrato`);
 }
-function quickAddFood(fid, p) { const f = S.fmap[fid]; if (!f) return; if (p.target === 'meal') { addToMealDraft([[f.id, f.sv]], f.n + ' ' + qtyText(f.sv, f.u, f.ul)); return; } if (p.target === 'plan') { planDay(p.k)[p.m].push({ id: 'p' + uid(), t: 'food', ref: f.id, q: f.sv, f: 1, cook: 'me', lock: true }); save.plan(); toast('Aggiunto al piano'); return; } logEntry(p.k, p.m, { kind: 'food', ref: f.id, n: f.n, q: f.sv, u: f.u, v: foodVals(f, f.sv) }); f.uses = (f.uses || 0) + 1; f.last = today(); save.foods(); toast(`${f.n}: ${qtyText(f.sv, f.u, f.ul)} in ${MEAL_LABEL[p.m].toLowerCase()}`); }
+function quickAddFood(fid, p) { const f = S.fmap[fid]; if (!f) return; if (p.target === 'meal') { addToMealDraft([[f.id, f.sv]], f.n + ' ' + qtyText(f.sv, f.u, f.ul)); return; } if (p.target === 'plan') { planDay(p.k)[p.m].push({ id: 'p' + uid(), t: 'food', ref: f.id, q: f.sv, f: 1, cook: 'me', lock: true }); save.plan(); toast('Aggiunto al piano'); return; } logEntry(p.k, p.m, { kind: 'food', ref: f.id, n: f.n, q: f.sv, u: f.u, v: foodVals(f, f.sv) }); f.uses = (f.uses || 0) + 1; f.last = today(); save.foods(); offerPantry(`${f.n}: ${qtyText(f.sv, f.u, f.ul)} in ${MEAL_LABEL[p.m].toLowerCase()}`, [foodTakeLine(f, f.sv)]); }
 function portionSheet(kind, id, p) {
   const isR = kind === 'recipe'; const o = isR ? S.rmap[id] : S.mmap[id]; if (!o) return;
   S.ps = { kind, id, f: 1, m: p.m, k: p.k, target: p.target };
@@ -920,6 +924,7 @@ function portionSheet(kind, id, p) {
     <div class="step"><button data-a="psf" data-d="-0.25">−</button><b>${fmt(S.ps.f, 2)} ${isR ? (S.ps.f === 1 ? 'porzione' : 'porzioni') : '×'}</b><button data-a="psf" data-d="0.25">+</button></div>
     <div class="mgrid4"><div><b>${fmt(v.k)}</b><span>cal</span></div><div><b>${fmt(v.C)}</b><span>carbo</span></div><div><b>${fmt(v.F)}</b><span>grassi</span></div><div><b>${fmt(v.P)}</b><span>proteine</span></div></div>
     <label class="fr"><span>Pasto</span><select id="psm">${MEALS.map(([m, l]) => `<option value="${m}" ${S.ps.m === m ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    ${psPanHtml()}
     <div class="row2"><button class="btn" data-a="psok">${S.ps.target === 'plan' ? 'Aggiungi al piano' : 'Registra'}</button></div>`; };
   sheet(draw()); S.ps.draw = draw;
 }
@@ -927,9 +932,10 @@ function psOk() {
   const ps = S.ps; const m = $('#psm') ? $('#psm').value : ps.m; const it = { id: 'p' + uid(), t: ps.kind, ref: ps.id, f: ps.f, cook: ps.kind === 'recipe' ? 'tutti' : 'me', lock: true };
   closeSheet();
   if (ps.target === 'plan') { planDay(ps.k)[m].push(it); save.plan(); const n = S.stack.findIndex(x => x.p === 'add'); if (n >= 0) pop(S.stack.length - n); else render(); toast('Aggiunto al piano'); return; }
-  logEntry(ps.k, m, { kind: ps.kind, ref: ps.id, n: itemName(it), f: ps.f, v: itemVals(it) });
+  logDish(ps.k, m, ps.kind, ps.id, ps.f);
+  const res = ps.pan && ps.pan !== 'no' && ps.pan !== 'none' ? pantryApply(psPanLines()) : null;
   const n = S.stack.findIndex(x => x.p === 'add'); if (n >= 0) pop(S.stack.length - n); else render();
-  toast(`${itemName(it)} registrato`);
+  if (res) pantryToast(`${itemName(it)} registrato`, res); else toast(`${itemName(it)} registrato`);
 }
 function quickSheet(m) {
   sheet(`<h3>Inserimento rapido</h3><p class="sub">Per quando mangi fuori o non trovi l'alimento: una stima va benissimo.</p>
@@ -970,7 +976,7 @@ function saveFoodForm(fd, p) {
 /* ---------- codice a barre ---------- */
 function viewScan(p) {
   return `<div class="scan"><video id="scanv" playsinline muted></video><div class="scanbox"><i></i></div>
-  <div class="scantop"><button class="ib light" data-a="back" aria-label="Chiudi">${IC.back}</button><b>${p.target === 'pantry' ? 'Prodotto da mettere in dispensa' : 'Inquadra il codice a barre'}</b><span class="sp"></span></div>
+  <div class="scantop"><button class="ib light" data-a="back" aria-label="Chiudi">${IC.back}</button><b>${p.target === 'pantry' ? 'Prodotto da mettere in dispensa' : p.target === 'ing' && S.ip ? 'Prodotto per: ' + esc(S.ip.name.toLowerCase()) : 'Inquadra il codice a barre'}</b><span class="sp"></span></div>
   <div class="scanbot"><p id="scanmsg">${esc(p.msg || 'Avvio la fotocamera…')}</p>
   <div class="row2"><label class="btn ghost light">${IC.camera} Scatta una foto<input id="scanfile" type="file" accept="image/*" capture="environment" hidden></label><button class="btn ghost light" data-a="typecode">Scrivi il codice</button></div></div></div>`;
 }
@@ -1015,7 +1021,7 @@ async function scanPhoto(file) {
   } catch (e) { scanMsg('Non riesco a leggere la foto: scrivi il codice.'); }
 }
 async function onBarcode(code) {
-  const p = top(); if (p && p.target === 'pantry') { await pantryFromBarcode(code); return; } const ctx = { k: p.k, m: p.m, target: p.target };
+  const p = top(); if (p && p.target === 'pantry') { await pantryFromBarcode(code); return; } if (p && p.target === 'ing') { await ingFromBarcode(code); return; } const ctx = { k: p.k, m: p.m, target: p.target };
   const local = S.foods.find(f => f.barcode === code);
   if (local) { replaceTop({ p: 'food', fid: local.id, ...ctx }); return; }
   scanMsg(`Codice ${code}: cerco su Open Food Facts…`);
@@ -1059,7 +1065,7 @@ function recentMap(wk) {
   for (let w = 1; w <= 6; w++) for (let i = 0; i < 7; i++) {
     const dk = addD(wk, -7 * w + i); const d = S.plan[dk];
     if (d) for (const [m] of MEALS) for (const it of d[m] || []) if (it.t === 'recipe' && it.cook !== 'avanzo') note(it.ref, w);
-    const dd = S.days[dk]; if (dd) for (const [m] of MEALS) for (const e of dd[m] || []) if (e.kind === 'recipe') note(e.ref, w);
+    const dd = S.days[dk]; if (dd) for (const [m] of MEALS) for (const e of dd[m] || []) if (e.kind === 'recipe') note(e.ref, w); else if (e.grp && e.grp.t === 'recipe') note(e.grp.ref, w);
   }
   return o;
 }
@@ -1083,6 +1089,7 @@ function scoreRecipe(r, ctx) {
   for (const k of r.per || []) { if (ctx.pantry[k] != null) s += ctx.pantry[k] <= 4 ? 2.5 : 0.8; s += perScore(ctx, k); }
   const pd = r.nut ? r.nut.P / r.nut.k * 100 : 0; s += pd >= 7 ? 1.2 : pd >= 5 ? 0.5 : pd < 3.5 ? -1 : 0;
   if (r.nut && r.nut.rel === 'Media') s -= 0.3;
+  const kp = recipeVals(r, 1).k, kb = ctx.kb || 750; if (kp > kb * 1.3) s -= Math.min(2.5, (kp / kb - 1.3) * 4); // la tua porzione sfora molto il pasto
   // porzioni della settimana: frena i gruppi da limitare (carne rossa, salumi, uova, formaggi, carne bianca) oltre il consigliato
   // pasta, riso e cereali già in dispensa: un formato che basta da solo per questo pasto (i fondi di pacco vanno bene per i pranzi solo per te)
   if (ctx.stock) for (const x of recipeVars(r)) {
@@ -1109,7 +1116,7 @@ function addPer(ctx, r, wd) { for (const k of r.per || []) { const a = ctx.weekP
 function perScore(ctx, k) { const a = ctx.weekPer.get(k); if (!a) return 0; const d = Math.max(1, NUTRI.shelf(k).d); return a.some(x => Math.abs(x - (ctx.wd || 0)) <= d) ? 0.9 : -0.7; }
 const mk = (t, ref, cook, extra = {}) => Object.assign({ id: 'p' + uid(), t, ref, f: 1, cook, lock: false, done: false }, extra);
 const gmk = (t, ref, cook, extra = {}) => mk(t, ref, cook, Object.assign({ auto: true }, extra));
-function planCtx0(wk) { return { used: new Set(), counts: {}, pantry: pantryKeys(), weekPer: new Map(), recent: recentMap(wk), rej: statMap('rej'), picks: statMap('pick'), skips: statMap('skip'), lastSides: [], sideCount: {}, usedOut: new Set(), grp: {}, stock: stockByVar('g'), openedV: new Set(S.pantry.filter(x => x.opened && x.loc !== 'freezer').map(x => (entryVar(x) || {}).v).filter(Boolean)) }; }
+function planCtx0(wk) { return { used: new Set(), counts: {}, pantry: pantryKeys(), weekPer: new Map(), recent: recentMap(wk), rej: statMap('rej'), picks: statMap('pick'), skips: statMap('skip'), lastSides: [], sideCount: {}, usedOut: new Set(), grp: {}, stock: stockByVar('g'), openedV: new Set(S.pantry.filter(x => x.opened && x.loc !== 'freezer').map(x => (entryVar(x) || {}).v).filter(Boolean)), kb: goalFor(wk).k * 0.38 }; }
 /* pasto fuori o take away: il piatto fisso di quel giorno, altrimenti uno dei tuoi take away a rotazione */
 function fuoriItem(ctx, meal, jsd) {
   const H = S.settings.habits || {}; const fx = meal === 'cena' ? (H.quickDinners || {})[jsd] : null;
@@ -1175,7 +1182,7 @@ function tuneDay(dk) {
   if (!mains.length) return;
   for (const it of mains) it.f = 1;
   let tot = planTotals(dk); const M = mains.reduce((a, it) => a + itemVals(it).k, 0); const O = tot.k - M;
-  let f = M > 0 ? (g.k - O) / M : 1; f = Math.max(0.75, Math.min(1.4, Math.round(f * 4) / 4));
+  let f = M > 0 ? (g.k - O) / M : 1; f = Math.max(0.7, Math.min(1.4, Math.round(f * 20) / 20));
   for (const it of mains) it.f = f;
   tot = planTotals(dk);
   const fruit = H.fruit && S.mmap[H.fruit] ? H.fruit : null;
@@ -1195,7 +1202,7 @@ function alternatives(dk, m, it) {
 }
 function findPlanItem(id) { for (const dk in S.plan) for (const [m] of MEALS) { const a = S.plan[dk][m] || []; const it = a.find(x => x.id === id); if (it) return { dk, m, it }; } return null; }
 function leftoversOf(id) { const o = []; for (const dk in S.plan) for (const [m] of MEALS) for (const it of S.plan[dk][m] || []) if (it.src === id) o.push({ dk, m, it }); return o; }
-function cookPortions(it) { if (it.cook === 'me') return it.f || 1; if (it.cook !== 'tutti') return 0; return familyPortions() + (it.f || 1) + leftoversOf(it.id).reduce((a, x) => a + (x.it.f || 1), 0); }
+function cookPortions(it) { if (it.cook === 'me') return it.f || 1; if (it.cook !== 'tutti') return 0; return famSum(famOf(it)) + (it.f || 1) + (it.extra || 0) + leftoversOf(it.id).reduce((a, x) => a + (x.it.f || 1), 0); }
 
 function viewPiano() {
   const wk = S.planWk; let has = false; for (let i = 0; i < 7; i++) { const d = S.plan[addD(wk, i)]; if (d && MEALS.some(([m]) => (d[m] || []).length)) has = true; }
@@ -1233,16 +1240,18 @@ function planSub2(it, dk) {
   else if (it.cook === 'fuori') p.push('fuori o take away · non cucini');
   if ((it.f || 1) !== 1) p.push('tua porzione ×' + fmt(it.f, 2));
   if (it.t === 'food') { const f = S.fmap[it.ref]; if (f) p.push(qtyText(it.q || f.sv, f.u, f.ul)); }
+  const pg = it.t === 'recipe' ? plateGrams(it) : 0; if (pg) p.push('piatto ' + fmt(pg) + ' g');
   return p.join(' · ');
 }
 function planItemSheet(dk, m, id) {
   const d = planDay(dk); const it = (d[m] || []).find(x => x.id === id); if (!it) return;
-  const r = it.t === 'recipe' ? S.rmap[it.ref] : null; const v = itemVals(it); const lefts = leftoversOf(it.id);
+  const r = it.t === 'recipe' ? S.rmap[it.ref] : null; const v = itemVals(it);
+  S.pctx = { dk, m, id };
   sheet(`<h3>${esc(itemName(it))}</h3><p class="sub">${esc(dLong(dk))} · ${MEAL_LABEL[m]}${r ? ` · ${r.min}' · ${esc(PROT_LABEL[r.prot] || '')}` : ''}</p>
   <div class="mgrid4"><div><b>${fmt(v.k)}</b><span>cal</span></div><div><b>${fmt(v.C)}</b><span>carbo</span></div><div><b>${fmt(v.F)}</b><span>grassi</span></div><div><b>${fmt(v.P)}</b><span>proteine</span></div></div>
-  <div class="lab">La tua porzione</div><div class="step"><button data-a="pf" data-d="-0.25">−</button><b>×${fmt(it.f || 1, 2)}</b><button data-a="pf" data-d="0.25">+</button></div>
-  ${it.t === 'recipe' ? `<div class="lab">In cucina</div><div class="seg">${[['tutti', 'Per tutti'], ['me', 'Solo per me'], ['avanzo', 'Avanzo'], ['fuori', 'Fuori']].map(([k, l]) => `<button class="${it.cook === k ? 'on' : ''}" data-a="pcook" data-c="${k}">${l}</button>`).join('')}</div>
-  ${it.cook === 'fuori' ? '<p class="sub">Fuori o take away: non lo cucini e non finisce nella lista della spesa.</p>' : ''}${it.cook === 'tutti' ? `<p class="sub">Cucini ${fmt(cookPortions(it), 1)} porzioni${lefts.length ? ', ' + lefts.length + ' per ' + lefts.map(x => dLabel(x.dk).split(' ')[0].toLowerCase() + ' ' + MEAL_LABEL[x.m].toLowerCase()).join(', ') : ''}.</p>` : ''}` : ''}
+  ${it.t === 'recipe' ? `<div class="lab">In cucina</div><div class="seg">${[['tutti', 'Per tutti'], ['me', 'Solo per me'], ['avanzo', 'Avanzo'], ['fuori', 'Fuori']].map(([k, l]) => `<button class="${it.cook === k ? 'on' : ''}" data-a="pcook" data-c="${k}">${l}</button>`).join('')}</div>` : ''}
+  ${it.t === 'recipe' && it.cook === 'tutti' ? portionsBlock(dk, m, it) + dosesHtml(it) : `<div class="lab">La tua porzione</div><div class="step"><button data-a="pf" data-d="-0.1">−</button><b>×${fmt(it.f || 1, 2)}</b><button data-a="pf" data-d="0.1">+</button></div>
+  ${it.cook === 'avanzo' ? leftoverNote(it) : ''}${it.cook === 'fuori' ? '<p class="sub">Fuori o take away: non lo cucini e non finisce nella lista della spesa.</p>' : ''}${it.t === 'recipe' && it.cook === 'me' ? dosesHtml(it) : ''}`}
   <div class="menu">
     ${!it.done ? `<button data-a="plog">Registra nel diario</button>` : `<button data-a="punlog">Togli dal diario</button>`}
     ${it.t === 'recipe' ? `<button data-a="palt">Sostituisci con un'altra ricetta</button><button data-a="recipe" data-id="${esc(it.ref)}">Apri la ricetta</button>` : it.cook === 'fuori' ? `<button data-a="palt">Scegli un take away</button>` : ''}
@@ -1256,7 +1265,7 @@ function planItemSheet(dk, m, id) {
 function planAltSheet() {
   const { dk, m, id } = S.pctx; const it = (planDay(dk)[m] || []).find(x => x.id === id); if (!it) return;
   const alts = alternatives(dk, m, it); const v = (weekSched(monday(dk))[k2d(dk).getDay()] || {})[m];
-  sheet(`<h3>Sostituisci</h3><p class="sub">Ordinate per varietà, ${v === 'avanzo' ? 'piatti veloci' : +v ? 'tempo che hai (' + slotLabel(v).toLowerCase() + ')' : 'tempo'}, proteine, ingredienti in dispensa e quanto spesso le hai mangiate. Quella che togli tornerà più di rado.</p><div class="alts">${alts.map(r => `<button class="row rr" data-a="paltpick" data-id="${esc(r.id)}">${thumb(r, 'th sm')}<span><b>${esc(r.title)}</b><small>${fmt(r.nut.k)} cal · P ${fmt(r.nut.P)} g · ${r.min}' · ${esc(PROT_LABEL[r.prot] || '')}</small></span></button>`).join('')}</div>`);
+  sheet(`<h3>Sostituisci</h3><p class="sub">Ordinate per varietà, ${v === 'avanzo' ? 'piatti veloci' : +v ? 'tempo che hai (' + slotLabel(v).toLowerCase() + ')' : 'tempo'}, proteine, ingredienti in dispensa e quanto spesso le hai mangiate. Quella che togli tornerà più di rado.</p><div class="alts">${alts.map(r => `<button class="row rr" data-a="paltpick" data-id="${esc(r.id)}">${thumb(r, 'th sm')}<span><b>${esc(r.title)}</b><small>${fmt(recipeVals(r).k)} cal · P ${fmt(recipeVals(r).P)} g · ${r.min}' · ${esc(PROT_LABEL[r.prot] || '')}</small></span></button>`).join('')}</div>`);
 }
 function planMoveSheet() {
   const { dk } = S.pctx; const wk = monday(dk);
@@ -1297,7 +1306,7 @@ function viewRicette() {
   return h;
 }
 function ricList(list) {
-  return `<p class="count">${list.length} ricette</p>` + list.map(r => `<button class="rrow" data-a="recipe" data-id="${esc(r.id)}">${thumb(r, 'th')}<span class="rt"><b>${esc(r.title)}${r.fav ? ` <i class="fv">${IC.starF}</i>` : ''}</b><small>${esc((r.courses || []).join(', '))}${r.cats && r.cats.length ? ' • ' + esc(r.cats.slice(0, 3).join(', ')) : ''}</small><small class="rm">${IC.clock} ${r.min}'${r.nut ? ` · ${fmt(r.nut.k)} cal · P ${fmt(r.nut.P)} g` : ''}</small></span></button>`).join('');
+  return `<p class="count">${list.length} ricette</p>` + list.map(r => `<button class="rrow" data-a="recipe" data-id="${esc(r.id)}">${thumb(r, 'th')}<span class="rt"><b>${esc(r.title)}${r.fav ? ` <i class="fv">${IC.starF}</i>` : ''}</b><small>${esc((r.courses || []).join(', '))}${r.cats && r.cats.length ? ' • ' + esc(r.cats.slice(0, 3).join(', ')) : ''}</small><small class="rm">${IC.clock} ${r.min}'${r.nut ? ` · ${fmt(recipeVals(r).k)} cal · P ${fmt(recipeVals(r).P)} g` : ''}</small></span></button>`).join('');
 }
 function scaledLine(line, scale, sv) {
   const p = NUTRI.parse(line, sv); if (p.hdr) return `<li class="hdr">${esc(line)}</li>`;
@@ -1306,19 +1315,21 @@ function scaledLine(line, scale, sv) {
 }
 function viewRecipe(p) {
   const r = S.rmap[p.id]; if (!r) return '<div class="pg-h"><button class="ib" data-a="back">' + IC.back + '</button></div><p class="empty">Ricetta non trovata.</p>';
-  if (p.sv == null) p.sv = r.servings || 4; const scale = p.sv / (r.servings || 4); const src = r.img ? imgSrc(r.img) : '';
+  const rs = realServ(r); if (p.por == null) p.por = rs; const scale = p.por / rs; const src = r.img ? imgSrc(r.img) : ''; const famP = 1 + famSum(famOf(null)); const note = isMainDish(r) ? portionNote(r) : '';
   let h = `<div class="rhero${src ? '' : ' noimg'}">${src ? `<img src="${src}" alt="">` : ''}<div class="rshade"></div>
     <div class="rtop"><button class="ib round" data-a="back" aria-label="Indietro">${IC.back}</button><span class="sp"></span><button class="pillb" data-a="sharerec">${IC.share} Condividi</button><button class="pillb" data-a="editrec" data-id="${esc(r.id)}">Modifica</button></div>
     <div class="rcap"><h1>${esc(r.title)}</h1><p>${esc((r.courses || []).join(', '))}${r.cats && r.cats.length ? ' • ' + esc(r.cats.join(', ')) : ''}</p>${r.colls && r.colls.length ? `<p>${esc(r.colls.includes("Tutto l'anno") ? "Tutto l'anno" : r.colls.join(', '))}</p>` : ''}</div></div>
   <div class="wrap rdet"><div class="kv">
     ${r.takeaway ? `<span>Di solito</span><span>fuori o take away</span>` : ''}${r.source ? `<span>Origine</span><a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(r.source.replace(/^https?:\/\/(www\.)?/, ''))}</a>` : ''}
-    <span>Porzioni</span><span class="pstep"><button data-a="rsv" data-d="-1" aria-label="Meno">−</button><b>${fmt(p.sv, 1)}</b><button data-a="rsv" data-d="1" aria-label="Più">+</button>${scale !== 1 ? `<button class="lnk" data-a="rsv0">originali: ${r.servings}</button>` : ''}</span>
+    <span>Porzioni</span><span class="pstep"><button data-a="rsv" data-d="-1" aria-label="Meno">−</button><b>${fmt(p.por, 1)}</b><button data-a="rsv" data-d="1" aria-label="Più">+</button>${Math.abs(p.por - rs) > 0.01 ? `<button class="lnk" data-a="rsv0">come la ricetta: ${fmt(rs, 1)}</button>` : ''}</span>
     ${r.prep ? `<span>Tempo di prep.</span><span>${r.prep} min</span>` : ''}${r.cook ? `<span>Tempo di cottura</span><span>${r.cook} min</span>` : ''}${!r.prep && !r.cook ? `<span>Tempo</span><span>circa ${r.min} min</span>` : ''}${r.ante ? `<span>Attenzione</span><span>va iniziata il giorno prima</span>` : ''}
   </div>
-  <h2 class="rh">Ingredienti</h2><ul class="ingl">${(r.ingr || []).map(l => scaledLine(l, scale, r.servings)).join('')}</ul>
+  ${note ? `<div class="pvn"><p>${esc(note)} <button class="lnk" data-a="svme" data-id="${esc(r.id)}">Correggi</button></p></div>` : ''}
+  ${isMainDish(r) && !r.takeaway ? `<div class="chips pvc"><button class="chip sm${Math.abs(p.por - famP) < 0.01 ? ' on' : ''}" data-a="rsvf" data-v="${famP}">Per la famiglia · ${fmt(famP, 1)}</button><button class="chip sm${Math.abs(p.por - famP - 1) < 0.01 ? ' on' : ''}" data-a="rsvf" data-v="${famP + 1}">E il tuo pranzo di domani · ${fmt(famP + 1, 1)}</button></div>` : ''}
+  <h2 class="rh">Ingredienti${Math.abs(scale - 1) > 0.01 ? ` <small>per ${fmt(p.por, 1)} porzioni</small>` : ''}</h2><ul class="ingl">${(r.ingr || []).map(l => scaledLine(l, scale, r.servings)).join('')}</ul>${ingProdHtml(r)}
   <h2 class="rh">Preparazione</h2><ol class="steps">${(r.steps || []).map(s => `<li>${esc(s.replace(/^\d+\.\s*/, ''))}</li>`).join('') || '<li>Nessun procedimento salvato.</li>'}</ol>
   ${r.notes && r.notes.length ? `<h2 class="rh">Note</h2><p>${r.notes.map(esc).join('<br>')}</p>` : ''}
-  <h2 class="rh">Nutrizione</h2>${r.nut ? `<p class="sub">Per porzione (su ${r.servings}) · stima da ${esc(r.nut.src.toLowerCase())} · affidabilità ${esc(r.nut.rel.toLowerCase())}</p><div class="mgrid4"><div><b>${fmt(r.nut.k)}</b><span>cal</span></div><div><b>${fmt(r.nut.C)}</b><span>carbo</span></div><div><b>${fmt(r.nut.F)}</b><span>grassi</span></div><div><b>${fmt(r.nut.P)}</b><span>proteine</span></div></div>` : '<p class="sub">Valori non disponibili: aggiungi le dosi agli ingredienti o inseriscili da Modifica.</p>'}
+  <h2 class="rh">Nutrizione</h2>${r.nut ? (v => `<p class="sub">La tua porzione${rs !== (r.servings || 4) ? ` (la ricetta ne fa ${fmt(rs, 1)})` : ''} · stima da ${esc(r.nut.src.toLowerCase())} · affidabilità ${esc(r.nut.rel.toLowerCase())}</p><div class="mgrid4"><div><b>${fmt(v.k)}</b><span>cal</span></div><div><b>${fmt(v.C)}</b><span>carbo</span></div><div><b>${fmt(v.F)}</b><span>grassi</span></div><div><b>${fmt(v.P)}</b><span>proteine</span></div></div>`)(recipeVals(r, 1)) : '<p class="sub">Valori non disponibili: aggiungi le dosi agli ingredienti o inseriscili da Modifica.</p>'}
   <div class="spacer"></div></div>
   <nav class="rbar"><button data-a="rshop" aria-label="Aggiungi alla lista della spesa">${IC.list}<span>Spesa</span></button><button data-a="rplan" aria-label="Aggiungi al piano">${IC.cal}<span>Piano</span></button><button data-a="rfav" class="${r.fav ? 'on' : ''}" aria-label="Preferita">${r.fav ? IC.starF : IC.star}<span>Preferita</span></button><button data-a="rlog" aria-label="Registra">${IC.plus}<span>Registra</span></button></nav>`;
   return h;
@@ -1357,7 +1368,7 @@ function viewRecEdit(p) {
 async function saveRecForm(p) {
   const f = document.querySelector('form[data-f="rec"]'); const fd = new FormData(f); const r = p.draft;
   r.title = String(fd.get('title') || '').trim(); if (!r.title) { toast('Serve un titolo'); return; }
-  r.servings = Math.max(1, +fd.get('servings') || 4); r.source = /^https:\/\//.test(fd.get('source') || '') ? fd.get('source') : '';
+  const sv0 = r.servings; r.servings = Math.max(1, +fd.get('servings') || 4); if (r.svMe && sv0 && r.servings !== sv0) r.svMe = r1(r.svMe * r.servings / sv0); r.source = /^https:\/\//.test(fd.get('source') || '') ? fd.get('source') : '';
   r.prep = +fd.get('prep') || 0; r.cook = +fd.get('cook') || 0; r.min = r.prep + r.cook || r.min || 30;
   r.ingr = String(fd.get('ingr') || '').split('\n').map(x => x.trim()).filter(Boolean);
   r.steps = String(fd.get('steps') || '').split('\n').map(x => x.trim()).filter(Boolean);
@@ -1562,7 +1573,7 @@ function accFood(acc, fid, q, label, dk) {
   o.units.add(f.u); if (f.u === 'pz') o.pz += q; else o.g += q;
 }
 function accRecipe(acc, r, portions, dk) {
-  const sc = portions / (r.servings || 4);
+  const sc = portions / realServ(r);
   for (const line of r.ingr || []) accLine(acc, NUTRI.parse(line, r.servings), sc, r.title, dk);
 }
 function needsFor(from, to) {
@@ -1707,18 +1718,7 @@ function takePantry(match, q, u, grams, key, opened) {
 }
 function consumePantry(it) {
   const used = [], opened = [];
-  if (it.t === 'recipe') {
-    const r = S.rmap[it.ref]; if (!r) return used; const sc = cookPortions(it) / (r.servings || 4);
-    for (const line of r.ingr || []) {
-      const p = NUTRI.parse(line, r.servings); if (p.hdr || p.base) continue;
-      const vi = variantOf(p); if (!vi) continue;
-      const res = takeVar(vi, p.q == null ? null : p.q * sc, p.u, p.g ? p.g * sc : null, p.key);
-      if (res) { if (!used.includes(res.name)) used.push(res.name); opened.push(...res.opened); }
-    }
-  } else if (it.t === 'meal' || it.t === 'food') {
-    const list = it.t === 'meal' ? ((S.mmap[it.ref] || {}).items || []).map(([fid, q]) => [fid, q * (it.f || 1)]) : [[it.ref, (it.q || (S.fmap[it.ref] || {}).sv || 0) * (it.f || 1)]];
-    for (const [fid, q] of list) { const f = S.fmap[fid]; if (!f) continue; if (takePantry(x => x.fid === fid, q, f.u, f.u === 'pz' ? null : q, null)) used.push(f.n); }
-  }
+  for (const l of itemTakeLines(it)) { const n = takeLine(l, opened); if (n && !used.includes(n)) used.push(n); }
   if (used.length) save.pantry();
   return opened.concat(used);
 }
@@ -1804,7 +1804,7 @@ function recipesUsing(keys, limit = 12) {
 }
 function ideasSheet(keys, title) {
   const rs = recipesUsing(keys);
-  sheet(`<h3>${esc(title || 'Idee')}</h3><p class="sub">Ricette del tuo ricettario che usano ${esc(keys.slice(0, 4).join(', ').toLowerCase())}.</p><div class="alts">${rs.length ? rs.map(r => `<button class="row rr" data-a="recipe" data-id="${esc(r.id)}">${thumb(r, 'th sm')}<span><b>${esc(r.title)}</b><small>${r.nut ? fmt(r.nut.k) + ' cal · P ' + fmt(r.nut.P) + ' g · ' : ''}${r.min}'</small></span></button>`).join('') : '<p class="empty">Nessuna ricetta con questi ingredienti.</p>'}</div>`);
+  sheet(`<h3>${esc(title || 'Idee')}</h3><p class="sub">Ricette del tuo ricettario che usano ${esc(keys.slice(0, 4).join(', ').toLowerCase())}.</p><div class="alts">${rs.length ? rs.map(r => `<button class="row rr" data-a="recipe" data-id="${esc(r.id)}">${thumb(r, 'th sm')}<span><b>${esc(r.title)}</b><small>${r.nut ? fmt(recipeVals(r).k) + ' cal · P ' + fmt(recipeVals(r).P) + ' g · ' : ''}${r.min}'</small></span></button>`).join('') : '<p class="empty">Nessuna ricetta con questi ingredienti.</p>'}</div>`);
 }
 function pantryItemSheet(id) {
   const p = S.pantry.find(x => x.id === id); if (!p) return;
@@ -1997,8 +1997,8 @@ function markOpened(x) {
 /* --- fondi di pacco: prodotti secchi rimasti in quantità troppo piccola per una ricetta per tutti --- */
 function scrapLimit(x, vi) {
   const por = familyPortions() + 1;
-  if (vi.fmt) { const fam = fmtFamily(vi.fmt); return ['corta', 'lunga', 'uovo', 'pasta'].includes(fam) ? por * 80 * 0.9 : fam === 'riso' ? por * 70 * 0.9 : fam === 'farina' ? 120 : por * 60 * 0.9; }
-  if (/secch/.test(x.key || '') || /secch/.test((x.n || '').toLowerCase())) return por * 50 * 0.9;
+  if (vi.fmt) { const fam = fmtFamily(vi.fmt); const ref = famRef(); return ['corta', 'lunga', 'uovo', 'pasta'].includes(fam) ? por * ref.cer * 0.9 : fam === 'riso' ? por * ref.cer * 0.85 : fam === 'farina' ? 120 : por * ref.cer * 0.7; }
+  if (/secch/.test(x.key || '') || /secch/.test((x.n || '').toLowerCase())) return por * famRef().leg * 0.9;
   return 0;
 }
 function isScrap(x) { if (x.q == null || !(x.u === 'g' || x.u === 'ml') || x.q <= 0) return false; const vi = entryVar(x); return !!vi && x.q < scrapLimit(x, vi); }
@@ -2026,16 +2026,16 @@ function scrapsHtml(sc) {
 const VAR_CACHE = new WeakMap();
 /* righe di una ricetta con la loro variante e i grammi a porzione */
 function recipeVars(r) {
-  const sig = (r.ingr || []).join('\n') + '|' + r.servings; const c = VAR_CACHE.get(r); if (c && c.sig === sig) return c.v;
+  const rs = realServ(r); const sig = (r.ingr || []).join('\n') + '|' + r.servings + '|' + rs; const c = VAR_CACHE.get(r); if (c && c.sig === sig) return c.v;
   const v = []; const sv = r.servings || 4;
-  for (const line of r.ingr || []) { const p = NUTRI.parse(line, sv); if (p.hdr || p.base || !p.g) continue; const vi = variantOf(p); if (vi) v.push({ vi, g: p.g / sv, key: p.key, dry: isFmt(p) || /secch/.test(p.key || '') }); }
+  for (const line of r.ingr || []) { const p = NUTRI.parse(line, sv); if (p.hdr || p.base || !p.g) continue; const vi = variantOf(p); if (vi) v.push({ vi, g: p.g / rs, key: p.key, dry: isFmt(p) || /secch/.test(p.key || '') }); }
   VAR_CACHE.set(r, { sig, v }); return v;
 }
 function scrapIdeasSheet() {
   const sc = S.pantry.filter(isScrap).map(entryVar).filter(Boolean);
   const rs = S.recipes.map(r => { const rv = recipeVars(r).filter(x => sc.some(e => canServeVar(x.vi, e) || x.vi.v === e.v)); if (!rv.length) return null; const soup = (r.keys || []).some(k => /^(Ceci|Fagioli|Lenticchie)/.test(k)) || /zupp|minestr|pasta e /i.test(r.title); return [r, rv.length + (soup ? 2 : 0) + (r.fav ? 1 : 0) + Math.random() * 0.3]; })
     .filter(Boolean).sort((a, b) => b[1] - a[1]).slice(0, 12).map(x => x[0]);
-  sheet(`<h3>Idee per i fondi di pacco</h3><p class="sub">Ricette che vanno bene con ${esc([...new Set(sc.map(e => e.name.toLowerCase()))].join(', '))}. Prima minestre e piatti con i legumi, dove i misti sono di casa; per un pranzo solo per te bastano 80–100 g.</p><div class="alts">${rs.length ? rs.map(r => `<button class="row rr" data-a="recipe" data-id="${esc(r.id)}">${thumb(r, 'th sm')}<span><b>${esc(r.title)}</b><small>${r.nut ? fmt(r.nut.k) + ' cal · ' : ''}${r.min}'</small></span></button>`).join('') : '<p class="empty">Nessuna ricetta con questi prodotti.</p>'}</div>`);
+  sheet(`<h3>Idee per i fondi di pacco</h3><p class="sub">Ricette che vanno bene con ${esc([...new Set(sc.map(e => e.name.toLowerCase()))].join(', '))}. Prima minestre e piatti con i legumi, dove i misti sono di casa; per un pranzo solo per te bastano 80–100 g.</p><div class="alts">${rs.length ? rs.map(r => `<button class="row rr" data-a="recipe" data-id="${esc(r.id)}">${thumb(r, 'th sm')}<span><b>${esc(r.title)}</b><small>${r.nut ? fmt(recipeVals(r).k) + ' cal · ' : ''}${r.min}'</small></span></button>`).join('') : '<p class="empty">Nessuna ricetta con questi prodotti.</p>'}</div>`);
 }
 
 /* ===== Mettere in dispensa con il codice a barre: nome e confezione da Open Food Facts, quantità modificabile ===== */
@@ -2171,9 +2171,9 @@ const PORZ_G = { frutta: 150, verdura: 200, latte: 125, legumi: 150, pesce: 150,
 const GRP_CACHE = new WeakMap();
 function recipeGroups(r) {
   if (!r) return {};
-  const sig = (r.ingr || []).join('\n') + '|' + r.servings; const c = GRP_CACHE.get(r); if (c && c.sig === sig) return c.g;
+  const rs = realServ(r); const sig = (r.ingr || []).join('\n') + '|' + r.servings + '|' + rs; const c = GRP_CACHE.get(r); if (c && c.sig === sig) return c.g;
   const g = {}; const sv = r.servings || 4;
-  for (const line of r.ingr || []) { const p = NUTRI.parse(line, sv); if (p.hdr || p.opt || !p.key || !p.g) continue; const pg = portionOf(p.key, p.a); if (pg) g[pg[0]] = (g[pg[0]] || 0) + p.g / sv / pg[1]; }
+  for (const line of r.ingr || []) { const p = NUTRI.parse(line, sv); if (p.hdr || p.opt || !p.key || !p.g) continue; const pg = portionOf(p.key, p.a); if (pg) g[pg[0]] = (g[pg[0]] || 0) + p.g / rs / pg[1]; }
   GRP_CACHE.set(r, { sig, g }); return g;
 }
 /* gruppo di un alimento del diario: quello scelto da te, altrimenti dedotto dal nome */
@@ -2280,7 +2280,7 @@ function saveMealPage(p) {
 
 /* ---------- ricetta dal diario (es. la zuppa di ceci e maltagliati improvvisata) ---------- */
 function recipeDraftFromDiary(k, m) {
-  const ents = (S.days[k] || {})[m] || []; const r = blankRecipe(); r.servings = 1; r.courses = m === 'cena' || m === 'pranzo' ? ['Piatto unico'] : m === 'colazione' ? ['Colazione'] : [];
+  const ents = (S.days[k] || {})[m] || []; const r = blankRecipe(); r.servings = 1; r.svMe = 1; r.courses = m === 'cena' || m === 'pranzo' ? ['Piatto unico'] : m === 'colazione' ? ['Colazione'] : [];
   const v = V0(); const line = (f, q) => `${qtyText(q, f.u, f.ul)} ${f.n.toLowerCase()}${f.b ? ' (' + f.b + ')' : ''}`;
   for (const e of ents) {
     vadd(v, e.v || {});
@@ -2383,12 +2383,12 @@ function learnHabits(weeks = 8) {
   const snCount = {}; let snDays = 0; const gofun = H.gofun && S.mmap[H.gofun] ? S.mmap[H.gofun].items.map(x => x[0]) : [];
   for (const k of days) {
     const ents = S.days[k].snack || []; if (!ents.length) continue; snDays++; const seen = new Set();
-    for (const e of ents) { let id = e.kind === 'meal' ? e.ref : e.kind === 'food' ? (singleMeal[e.ref] || 'food:' + e.ref) : null; if (!id || id === H.gofun || (e.kind === 'food' && gofun.includes(e.ref))) continue; if (S.mmap[id] && S.mmap[id].items.some(([f]) => gofun.includes(f))) continue; if (!seen.has(id)) { seen.add(id); snCount[id] = (snCount[id] || 0) + 1; } }
+    for (const e of ents) { if (e.grp) continue; let id = e.kind === 'meal' ? e.ref : e.kind === 'food' ? (singleMeal[e.ref] || 'food:' + e.ref) : null; if (!id || id === H.gofun || (e.kind === 'food' && gofun.includes(e.ref))) continue; if (S.mmap[id] && S.mmap[id].items.some(([f]) => gofun.includes(f))) continue; if (!seen.has(id)) { seen.add(id); snCount[id] = (snCount[id] || 0) + 1; } }
   }
   res.snacks = Object.entries(snCount).filter(([id, n]) => n >= Math.max(3, snDays * 0.15) && (!id.startsWith('food:') || (S.fmap[id.slice(5)] && S.fmap[id.slice(5)].per.k > 0))).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, n]) => ({ id, n, of: snDays }));
   for (const s of res.snacks) if (s.id.startsWith('food:')) { const f = S.fmap[s.id.slice(5)]; res.newMeals.push({ id: s.id, n: f.n, ml: 'snack', items: [[f.id, f.sv]], count: s.n }); }
   // frutta: quella che registri più spesso
-  const fr = {}; for (const k of days) for (const [m] of MEALS) for (const e of S.days[k][m] || []) if (e.kind === 'food' && S.fmap[e.ref]) { const g = foodGroup(S.fmap[e.ref]); if (g && g[0] === 'frutta') fr[e.ref] = (fr[e.ref] || 0) + 1; }
+  const fr = {}; for (const k of days) for (const [m] of MEALS) for (const e of S.days[k][m] || []) if (e.kind === 'food' && !e.grp && S.fmap[e.ref]) { const g = foodGroup(S.fmap[e.ref]); if (g && g[0] === 'frutta') fr[e.ref] = (fr[e.ref] || 0) + 1; }
   const fTop = Object.entries(fr).sort((a, b) => b[1] - a[1])[0];
   if (fTop && fTop[1] >= 3) { const id = singleMeal[fTop[0]] || 'food:' + fTop[0]; res.fruit = { id, n: fTop[1] }; if (!S.mmap[id] && !res.newMeals.some(x => x.id === id)) { const f = S.fmap[fTop[0]]; res.newMeals.push({ id, n: f.n, ml: 'snack', items: [[f.id, f.sv]], count: fTop[1] }); } }
   // cene fuori per giorno della settimana: take away e pasti comprati fuori che tornano lo stesso giorno
@@ -2553,16 +2553,476 @@ function copySheet(mode, m) {
 function copyOk() {
   const cp = S.cp; if (!cp) return;
   if (cp.mode === 'from') {
-    const src = (S.days[cp.day] || {})[cp.meal] || []; for (const e of src) { const c = clone(e); delete c.id; delete c.plan; logEntry(S.day, cp.m, c); }
-    closeSheet(); render(); toast(`${src.length} ${src.length === 1 ? 'voce copiata' : 'voci copiate'} in ${MEAL_LABEL[cp.m].toLowerCase()}`);
+    const src = (S.days[cp.day] || {})[cp.meal] || []; for (const c of cloneEntries(src)) logEntry(S.day, cp.m, c);
+    closeSheet(); render(); offerPantry(`${src.length} ${src.length === 1 ? 'voce copiata' : 'voci copiate'} in ${MEAL_LABEL[cp.m].toLowerCase()}`, S.day === today() ? entriesTakeLines(src) : []);
   } else {
     const src = (S.days[S.day] || {})[cp.m] || []; const future = cp.day > today();
-    for (const e of src) { if (future) planDay(cp.day)[cp.meal].push(entryToItem(e)); else { const c = clone(e); delete c.id; delete c.plan; logEntry(cp.day, cp.meal, c); } }
+    if (future) { const seen = new Set(); for (const e of src) { if (e.grp && (e.grp.t === 'recipe' ? S.rmap : S.mmap)[e.grp.ref]) { if (!seen.has(e.grp.id)) { seen.add(e.grp.id); planDay(cp.day)[cp.meal].push(entryToItem({ kind: e.grp.t, ref: e.grp.ref, f: e.grp.f })); } continue; } planDay(cp.day)[cp.meal].push(entryToItem(e)); } }
+    else for (const c of cloneEntries(src)) logEntry(cp.day, cp.meal, c);
     if (future) save.plan(); closeSheet(); render();
     toast(`Copiato su ${relDay(cp.day).toLowerCase()}, ${MEAL_LABEL[cp.meal].toLowerCase()}${future ? ' (nel piano)' : ''}`, { label: 'Vai', fn: () => { if (future) { S.planWk = monday(cp.day); setTab('piano'); } else { S.day = cp.day; setTab('oggi'); } } });
   }
   S.cp = null;
 }
+
+/* ===== Porzioni vere: 1 porzione nell'app è la TUA porzione (per esempio 150 g di pasta), non quella scritta sulla ricetta =====
+   Molte ricette dicono "per 4" con 60 g di pasta a testa: le ricalcolo sull'ingrediente principale (pasta e cereali, legumi,
+   carne, pesce, uova) confrontato con la tua porzione. Valori, piano, spesa, dispensa e diario usano tutti queste porzioni. */
+const REF_DEF = { cer: 150, leg: 80, car: 200, pes: 200, uova: 2 };
+const REF_ROWS = [['cer', 'Pasta, riso e cereali', 'crudi'], ['leg', 'Legumi secchi', 'in scatola circa il triplo'], ['car', 'Carne', 'cruda'], ['pes', 'Pesce', 'pulito'], ['uova', 'Uova', 'come secondo']];
+const REF_WORD = { cer: 'di pasta o riso', leg: 'di legumi secchi', car: 'di carne', pes: 'di pesce', uova: 'uova' };
+function famRef() { const f = S.settings.family || {}; return Object.assign({}, REF_DEF, f.ref || {}); }
+/* l'ingrediente principale di una riga, in grammi "da crudo o secco" (o in uova) */
+function mainPart(p) {
+  if (!p || p.hdr || p.opt || !p.key || !(p.g > 0)) return null;
+  const k100 = p.m ? p.m[0] / p.g * 100 : 0, P100 = p.m ? p.m[1] / p.g * 100 : 0;
+  if (p.a === 'Pasta, riso e cereali' && !/^(Farina(?! di mais)|Amido)/.test(p.key)) return { g: 'cer', q: k100 > 0 ? p.g * k100 / 355 : p.g }; // gnocchi e riso cotto pesano di più
+  const pg = portionOf(p.key, p.a);
+  if (pg && pg[0] === 'legumi' && !/^(Hummus|Farina di ceci)/.test(p.key)) return { g: 'leg', q: /secch/i.test(p.key) ? p.g : p.g * (k100 || 110) / 330 };
+  if (p.a === 'Carne') return { g: 'car', q: p.g * (P100 || 20) / 20 };
+  if (p.a === 'Pesce' || /^Tonno fresco/.test(p.key)) return { g: 'pes', q: p.g * (P100 || 18) / 18 }; // cozze e vongole col guscio contano poco
+  if (/^Uova/.test(p.key)) return { g: 'uova', q: p.g / 55 };
+  return null;
+}
+const isMainDish = r => (r.courses || []).some(c => c === 'Primo' || c === 'Secondo' || c === 'Piatto unico');
+const PV_CACHE = new WeakMap();
+function refSig() { const f = famRef(); return [f.cer, f.leg, f.car, f.pes, f.uova].join(','); }
+/* quanto c'è dell'ingrediente principale in una porzione della ricetta, rispetto alla tua */
+function portionCheck(r) {
+  const sv = r.servings || 4; const sig = (r.ingr || []).join('\n') + '|' + sv + '|' + refSig();
+  const c = PV_CACHE.get(r); if (c && c.sig === sig) return c.v;
+  const ref = famRef(); const parts = {}; let K = 0;
+  for (const line of r.ingr || []) { const p = NUTRI.parse(line, sv); if (p.hdr || p.opt) continue; if (p.m) K += p.m[0]; const x = mainPart(p); if (x) { const o = parts[x.g] = parts[x.g] || { q: 0, k: 0 }; o.q += x.q; o.k += p.m ? p.m[0] : 0; } }
+  // conta solo un ingrediente che fa una parte vera del piatto (le uova delle polpette o la carne dei ravioli no)
+  const share = g => K > 0 ? parts[g].k / K : 0; const hasCer = parts.cer && share('cer') >= 0.15;
+  let best = null; for (const g in parts) { if (share(g) < (g === 'cer' ? 0.25 : 0.2) || (g === 'uova' && hasCer)) continue; const per = parts[g].q / sv; const ratio = per / ref[g]; if (!best || ratio > best.ratio) best = { g, per, tot: parts[g].q, ratio, ref: ref[g] }; }
+  PV_CACHE.set(r, { sig, v: best }); return best;
+}
+function autoServ(r) {
+  const sv = r.servings || 4; if (r.takeaway || !isMainDish(r)) return sv;
+  const c = portionCheck(r); if (!c) return sv;
+  const cer = c.g === 'cer'; if (c.ratio >= (cer ? 0.9 : 0.65) && c.ratio <= (cer ? 1.1 : 1.5)) return sv; // la differenza è piccola: va bene com'è
+  let rs = sv * c.ratio;
+  if (!cer) rs = Math.min(sv * 2, Math.max(sv / 2, rs)); // carne, pesce, legumi, uova: correggo solo i casi estremi
+  if (r.nut && r.nut.k > 0) { const k = r.nut.k * sv; if (k / rs > 1400) rs = k / 1400; if (k / rs < 300) rs = k / 300; } // una tua porzione resta un piatto credibile
+  rs = Math.max(0.5, Math.round(rs * 10) / 10);
+  return Math.abs(rs - sv) / sv < 0.1 ? sv : rs;
+}
+/* quante delle tue porzioni fa la ricetta così com'è scritta */
+function realServ(r) { if (!r) return 4; return r.svMe > 0 ? r.svMe : autoServ(r); }
+/* da "porzione della ricetta" a "tua porzione" */
+const pScale = r => ((r && r.servings) || 4) / realServ(r);
+const refQty = (g, v) => g === 'uova' ? fmt(v, 1) + ' uova' : fmt(v) + ' g ' + REF_WORD[g];
+function portionNote(r) {
+  const sv = r.servings || 4, rs = realServ(r), c = portionCheck(r);
+  if (r.svMe > 0) return `Porzioni vere scelte da te: ${fmt(rs, 1)} (la ricetta dice ${sv}).`;
+  if (!c || rs === sv) return c && isMainDish(r) ? `Le dosi tornano con le tue porzioni: ${refQty(c.g, c.per)} a porzione.` : '';
+  return `La ricetta dice ${sv} porzioni, ma sono ${refQty(c.g, c.per)} a testa. Con la tua porzione (${refQty(c.g, c.ref)}) fa ${fmt(rs, 1)} porzioni: valori, piano e spesa sono calcolati così.`;
+}
+/* foglio per correggere a mano le porzioni vere di una ricetta */
+function svMeSheet(id) {
+  const r = S.rmap[id]; if (!r) return; S.svx = { id, v: realServ(r) };
+  const draw = () => `<h3>Quante porzioni tue fa?</h3><p class="sub">${esc(r.title)} · la ricetta dice ${r.servings || 4}. ${esc(portionNote(r))}</p>
+    <div class="step"><button data-a="svxf" data-d="-0.1" aria-label="Meno">−</button><b>${fmt(S.svx.v, 1)}</b><button data-a="svxf" data-d="0.1" aria-label="Più">+</button></div>
+    <p class="sub">Una tua porzione: ${fmt(recipeVals(r, 1).k * realServ(r) / S.svx.v)} cal.</p>
+    <div class="row2"><button class="btn" data-a="svxok">Salva</button>${r.svMe > 0 ? '<button class="btn ghost" data-a="svxauto">Calcola da sola</button>' : ''}</div>`;
+  S.svx.draw = draw; sheet(draw());
+}
+function svMeSave(v) {
+  const r = S.rmap[S.svx.id]; if (!r) return;
+  if (v == null) delete r.svMe; else r.svMe = Math.max(0.3, r1(v));
+  if (r.origin === 'core') r.edited = true; save.recipes(); closeSheet(); render(); toast('Porzioni aggiornate');
+}
+/* impostazioni: porzioni di riferimento e famiglia, in grammi di pasta */
+function famHtml() {
+  const fam = S.settings.family, ref = famRef();
+  const gIn = (w, f) => `<span class="cwi sm"><input type="number" inputmode="numeric" min="0" step="5" value="${Math.round(f * ref.cer)}" data-famg="${w}" aria-label="Grammi di pasta"><i>g</i></span>`;
+  return `<p class="sub">1 porzione nell'app è la tua. Se una ricetta "per 4" ha dosi piccole o grandi, la ricalcolo su queste.</p>
+    <div class="lab">La tua porzione</div>
+    ${REF_ROWS.map(([k, l, u]) => `<label class="frow2"><span>${l}<small>${u}</small></span><span class="cwi sm"><input type="number" inputmode="decimal" min="0" step="${k === 'uova' ? 1 : 10}" value="${ref[k]}" data-ref="${k}" aria-label="${l}"><i>${k === 'uova' ? 'pz' : 'g'}</i></span></label>`).join('')}
+    <div class="lab">Quando cucini per tutti <small>· pasta a testa</small></div>
+    <label class="frow2"><span>Tua moglie<small>${fmt(fam.partner || 0, 2)} porzioni</small></span>${gIn('partner', fam.partner || 0)}</label>
+    ${(fam.kids || []).map((k, i) => `<label class="frow2"><span>Figlio ${i + 1}<small>${fmt(k, 2)} porzioni</small></span>${gIn(i, k)}</label>`).join('')}
+    <div class="row2"><button class="btn ghost sm" data-a="famkid" data-d="1">+ Aggiungi un bambino</button>${(fam.kids || []).length ? '<button class="btn ghost sm" data-a="famkid" data-d="-1">Togli l\'ultimo</button>' : ''}</div>
+    <p class="sub">Per carne, pesce e legumi uso le stesse proporzioni. In ogni piatto del piano puoi cambiarle e aggiungere l'avanzo per il pranzo dopo.</p>`;
+}
+function famChange(el) {
+  const fam = S.settings.family; const ref = famRef(); const v = parseFloat(String(el.value).replace(',', '.'));
+  if (!(v >= 0)) return;
+  if (el.dataset.ref) {
+    const k = el.dataset.ref; if (k !== 'uova' && v < 10) return;
+    if (k === 'cer' && fam.partner != null) { const o = ref.cer; fam.partner = Math.round(fam.partner * o / v * 1e4) / 1e4; fam.kids = (fam.kids || []).map(x => Math.round(x * o / v * 1e4) / 1e4); } // gli altri restano agli stessi grammi
+    fam.ref = Object.assign({}, fam.ref || {}, { [k]: v });
+  } else if (el.dataset.famg != null) {
+    const f = Math.round(Math.min(2.5, v / ref.cer) * 1e4) / 1e4;
+    if (el.dataset.famg === 'partner') fam.partner = f; else fam.kids[+el.dataset.famg] = f;
+  }
+  save.settings(); const y = window.scrollY; render(); window.scrollTo(0, y);
+}
+/* versione 1.6: porzioni di famiglia in grammi (tu 150 g, tua moglie 100 g, i bambini 60 g) */
+function migratePortions() {
+  const fam = S.settings.family = S.settings.family || { partner: 0.8, kids: [0.5, 0.5] };
+  if (fam.ref) return false;
+  const old = fam.partner === 0.8 && JSON.stringify(fam.kids) === '[0.5,0.5]';
+  fam.ref = Object.assign({}, REF_DEF);
+  if (old) { fam.partner = 0.6667; fam.kids = [0.4, 0.4]; } // tu 150 g di pasta, tua moglie 100 g, i bambini 60 g
+  save.settings(); return true;
+}
+
+/* ===== Ricette e pasti salvati nel diario come ingredienti singoli, modificabili uno per uno =====
+   Per ogni ingrediente uso, se c'è, un prodotto vero con i valori dell'etichetta: quello che hai scelto tu,
+   quello in dispensa (scansionato), un tuo alimento con codice a barre o che usi spesso; altrimenti i valori medi delle tabelle. */
+const logByIngredients = () => (S.settings.logMode || 'ingredienti') === 'ingredienti';
+const ingKey = (p, vi) => vi ? vi.v : 'k:' + norm(p.key || p.n || '');
+const unitOk = (f, pu) => f.u !== 'pz' || pu === 'pz' || f.pw > 0;
+const FVAR = new WeakMap();
+function foodVar(f) { const sig = f.n + '|' + (f.b || ''); const c = FVAR.get(f); if (c && c.sig === sig) return c.v; const v = scanVariant(f.n, f.b).vi; FVAR.set(f, { sig, v }); return v; }
+const varMatch = (vi, fv) => !!vi && !!fv && (fv.v === vi.v || canServeVar(vi, fv) || canServeVar(fv, vi));
+/* tuoi alimenti adatti a un ingrediente: prima quelli con codice a barre, poi i più usati */
+function productCands(vi, pu) {
+  if (!vi) return [];
+  return S.foods.filter(f => f.src !== 'nutri' && f.per && f.per.k > 0 && unitOk(f, pu) && varMatch(vi, foodVar(f)))
+    .sort((a, b) => (b.barcode ? 1 : 0) - (a.barcode ? 1 : 0) || (b.uses || 0) - (a.uses || 0));
+}
+function ingProduct(p, vi) {
+  const mp = (S.settings.ingMap || {})[ingKey(p, vi)]; if (mp === 'gen') return null; if (mp && S.fmap[mp]) return S.fmap[mp];
+  if (vi) { // il prodotto che hai in casa: prima quello aperto, poi quello che scade prima
+    const pan = S.pantry.filter(x => x.fid && S.fmap[x.fid] && S.fmap[x.fid].per && S.fmap[x.fid].per.k > 0 && unitOk(S.fmap[x.fid], p.u) && varMatch(vi, entryVar(x)));
+    pan.sort((a, b) => (b.opened ? 1 : 0) - (a.opened ? 1 : 0) || String(a.exp || '9').localeCompare(String(b.exp || '9')));
+    if (pan.length) { const L = S.settings.ingLast = S.settings.ingLast || {}; if (L[ingKey(p, vi)] !== pan[0].fid) { L[ingKey(p, vi)] = pan[0].fid; save.settings(); } return S.fmap[pan[0].fid]; }
+    const last = (S.settings.ingLast || {})[ingKey(p, vi)]; if (last && S.fmap[last]) return S.fmap[last]; // l'ultimo che avevi in dispensa
+  }
+  const c = productCands(vi, p.u); return c.find(f => f.barcode) || c.find(f => (f.uses || 0) >= 3) || null;
+}
+/* alimento con i valori medi delle tabelle (quando non c'è un prodotto) */
+function genericFood(p, vi) {
+  const pz = p.u === 'pz' && p.q > 0; const name = vi && vi.fmt ? vi.name : pz ? cap(p.n || p.key) : p.key;
+  const id = 'n:' + norm(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + (pz ? ':pz' : '');
+  if (S.fmap[id]) return S.fmap[id];
+  const base = pz ? p.q : p.g / 100;
+  const f = { id, n: name, b: '', u: pz ? 'pz' : 'g', ul: pz ? '' : 'g', per: { k: r1(p.m[0] / base), P: r1(p.m[1] / base), C: r1(p.m[2] / base), F: r1(p.m[3] / base), fi: 0, su: 0, na: 0 }, sv: pz ? 1 : 100, src: 'nutri', uses: 0, last: null };
+  if (pz) f.pw = r1(p.g / p.q);
+  S.foods.push(f); S.fmap[id] = f; save.foods(); return f;
+}
+/* quantità di un alimento per i grammi (o i pezzi) dell'ingrediente */
+function qtyFor(f, grams, pcs) { if (f.u === 'pz') return pcs != null ? pcs : f.pw > 0 && grams ? grams / f.pw : null; return grams || null; }
+const roundQ = (q, u) => u === 'pz' ? Math.max(0.25, Math.round(q * 4) / 4) : Math.max(1, Math.round(q));
+const ivOf = vi => vi ? { v: vi.v, fam: vi.fam, generic: !!vi.generic, fmt: vi.fmt } : null;
+/* le voci della tua porzione: f tue porzioni della ricetta, o f volte il pasto salvato */
+function ingredientEntries(t, ref, f, planId) {
+  f = f || 1; const out = []; let g;
+  if (t === 'meal') {
+    const m = S.mmap[ref]; if (!m) return null; g = { id: 'g' + uid(), t, ref, n: m.n, f };
+    for (const [fid, q] of m.items) { const fd = S.fmap[fid]; if (!fd) continue; const qq = roundQ(q * f, fd.u); out.push({ kind: 'food', ref: fid, n: fd.n, q: qq, u: fd.u, v: foodVals(fd, qq), grp: g }); }
+    if (m.v && m.v.k) out.push({ kind: 'quick', n: 'Stima di ' + m.n.toLowerCase(), v: vmul(Object.assign(V0(), m.v), f), grp: g });
+  } else {
+    const r = S.rmap[ref]; if (!r) return null; const sv = r.servings || 4; const sc = f / realServ(r); let unknown = 0;
+    g = { id: 'g' + uid(), t, ref, n: r.title, f };
+    for (const line of r.ingr || []) {
+      const p = NUTRI.parse(line, sv); if (p.hdr || p.opt) continue;
+      if (!p.key || !p.g) { if (p.q != null) unknown++; continue; }
+      if (p.m[0] < 1) continue; // sale, spezie, erbe: niente calorie
+      const vi = variantOf(p); let fd = ingProduct(p, vi); const grams = p.g * sc, pcs = p.u === 'pz' && p.q ? p.q * sc : null;
+      let q = fd ? qtyFor(fd, grams, pcs) : null; if (q == null) { fd = genericFood(p, vi); q = qtyFor(fd, grams, pcs); }
+      const ex = out.find(e => e.ref === fd.id); if (ex) { ex.q += q; ex.ig += grams; } else out.push({ kind: 'food', ref: fd.id, n: fd.n, q, u: fd.u, grp: g, ig: grams, iv: ivOf(vi), in: vi && vi.fmt ? vi.name : p.key });
+    }
+    if (!out.length) return null;
+    const sum = V0(); for (const e of out) { e.q = roundQ(e.q, e.u); e.ig = Math.round(e.ig); e.v = foodVals(S.fmap[e.ref], e.q); vadd(sum, e.v); }
+    // ingredienti che non riconosco: la differenza con i valori della ricetta entra come stima
+    if (r.nut && unknown) { const tg = recipeVals(r, f); if (tg.k - sum.k > 40) out.push({ kind: 'quick', n: 'Altri ingredienti (stima)', v: { k: tg.k - sum.k, P: Math.max(0, tg.P - sum.P), C: Math.max(0, tg.C - sum.C), F: Math.max(0, tg.F - sum.F), fi: 0, su: 0, na: 0 }, grp: g }); }
+  }
+  if (!out.length) return null;
+  if (planId) out.forEach(e => { e.plan = planId; });
+  return out;
+}
+/* registra un piatto (ricetta o pasto salvato) secondo l'impostazione; restituisce la prima voce */
+function logDish(k, meal, t, ref, f, planId) {
+  if ((t === 'recipe' || t === 'meal') && logByIngredients()) { const es = ingredientEntries(t, ref, f, planId); if (es) { es.forEach(e => logEntry(k, meal, e)); return es[0]; } }
+  const it = { t, ref, f: f || 1 }; return logEntry(k, meal, Object.assign({ kind: t, ref, n: itemName(it), f: f || 1, v: itemVals(it) }, planId ? { plan: planId } : {}));
+}
+/* copiare voci in un altro pasto: i gruppi copiati restano gruppi a sé */
+function cloneEntries(list) { const ids = {}; return list.map(e => { const c = clone(e); delete c.id; delete c.plan; if (c.grp) c.grp.id = ids[e.grp.id] = ids[e.grp.id] || 'g' + uid(); return c; }); }
+
+/* --- nel diario --- */
+function entRow(e, m, sub) { return `<button class="ent${sub ? ' sub' : ''}" data-a="editent" data-m="${m}" data-id="${e.id}"><span class="en">${esc(e.n)}<small>${esc(entSub(e))}</small></span><span class="ek">${fmt(e.v.k)}</span></button>`; }
+function grpSub(g, list) { const n = list.filter(x => x.kind === 'food').length; return g.t === 'recipe' ? `${(g.f || 1) === 1 ? '1 porzione' : fmt(g.f, 2) + ' porzioni'} · ${n} ingredienti` : `I miei pasti${(g.f || 1) !== 1 ? ' ×' + fmt(g.f, 2) : ''} · ${n} alimenti`; }
+function entriesHtml(ents, m) {
+  let h = ''; const seen = new Set();
+  for (const e of ents) {
+    if (!e.grp) { h += entRow(e, m); continue; }
+    if (seen.has(e.grp.id)) continue; seen.add(e.grp.id);
+    const g = ents.filter(x => x.grp && x.grp.id === e.grp.id); const tv = V0(); g.forEach(x => vadd(tv, x.v));
+    h += `<button class="ent grp" data-a="grpent" data-m="${m}" data-g="${e.grp.id}"><span class="en"><b>${esc(e.grp.n)}</b><small>${esc(grpSub(e.grp, g))}</small></span><span class="ek">${fmt(tv.k)}</span></button>` + g.map(x => entRow(x, m, true)).join('');
+  }
+  return h;
+}
+/* foglio del gruppo: porzioni (o peso del piatto) per tutti gli ingredienti insieme, prodotti, unisci, togli */
+function grpEntries() { const x = S.gx; return dayLog(x.k)[x.m].filter(e => e.grp && e.grp.id === x.gid); }
+function grpSheet(m, gid) {
+  const k = S.day; const ents = dayLog(k)[m].filter(e => e.grp && e.grp.id === gid); if (!ents.length) return; const g = ents[0].grp;
+  const gpp = diaryGpp(ents[0].plan);
+  S.gx = { k, m, gid, f: g.f || 1, f0: g.f || 1, gpp };
+  const dyn = () => { const fac = S.gx.f / S.gx.f0; const tv = V0(); ents.forEach(e => vadd(tv, vmul(e.v, fac))); return `<div class="step"><button data-a="gxf" data-d="-0.1" aria-label="Meno">−</button><b>${fmt(S.gx.f, 2)} ${g.t === 'recipe' ? (S.gx.f === 1 ? 'porzione' : 'porzioni') : '×'}</b><button data-a="gxf" data-d="0.1" aria-label="Più">+</button></div>
+    <div class="mgrid4"><div><b>${fmt(tv.k)}</b><span>cal</span></div><div><b>${fmt(tv.C)}</b><span>carbo</span></div><div><b>${fmt(tv.F)}</b><span>grassi</span></div><div><b>${fmt(tv.P)}</b><span>proteine</span></div></div>`; };
+  const nIng = ents.filter(e => e.iv).length;
+  sheet(`<h3>${esc(g.n)}</h3><p class="sub">${MEAL_LABEL[m]} · ${esc(dLabel(k))}. Cambiando le porzioni aggiorno tutti gli ingredienti insieme; per cambiarne uno solo toccalo nel diario.</p>
+    <div id="gxdyn">${dyn()}</div>${plateField('gxw', gpp, S.gx.f)}
+    <div class="row2"><button class="btn" data-a="gxok">Salva</button></div>
+    <div class="menu">${nIng ? '<button data-a="gxprod">Prodotti degli ingredienti</button>' : ''}${g.t === 'recipe' && S.rmap[g.ref] ? `<button data-a="recipe" data-id="${esc(g.ref)}">Apri la ricetta</button>` : ''}<button data-a="gxmerge">Unisci in una sola voce</button><button class="danger" data-a="gxdel">Togli ${g.t === 'recipe' ? 'tutta la ricetta' : 'tutto il pasto'}</button></div>`);
+  S.gx.dyn = dyn;
+}
+function gxRedraw() { const d = $('#gxdyn'); if (d) d.innerHTML = S.gx.dyn(); const w = $('#gxw'); if (w && S.gx.gpp && document.activeElement !== w) w.value = Math.round(S.gx.gpp * S.gx.f); }
+function grpSave() {
+  const x = S.gx; const fac = x.f / x.f0;
+  for (const e of grpEntries()) { if (e.kind === 'food' && S.fmap[e.ref]) { e.q = roundQ(e.q * fac, e.u); if (e.ig) e.ig = Math.round(e.ig * fac); e.v = foodVals(S.fmap[e.ref], e.q); } else e.v = vmul(e.v, fac); e.grp.f = Math.round(x.f * 100) / 100; }
+  save.day(x.k); closeSheet(); render();
+}
+function grpMerge() {
+  const x = S.gx; const list = grpEntries(); if (!list.length) return; const g = list[0].grp; const tv = V0(); list.forEach(e => vadd(tv, e.v));
+  const d = dayLog(x.k); const i = Math.max(0, d[x.m].indexOf(list[0])); d[x.m] = d[x.m].filter(e => !list.includes(e));
+  const ne = Object.assign({ id: 'e' + uid(), kind: g.t, ref: g.ref, n: g.n, f: g.f || 1, v: tv }, list[0].plan ? { plan: list[0].plan } : {}); d[x.m].splice(i, 0, ne);
+  const it = list[0].plan && findPlanItem(list[0].plan); if (it) { it.it.logId = ne.id; save.plan(); }
+  save.day(x.k); closeSheet(); render(); toast('Unito in una voce');
+}
+function grpDelete() {
+  const x = S.gx; const list = grpEntries(); const snap = clone(dayLog(x.k)[x.m]);
+  for (const e of list) removeEntry(x.k, x.m, e.id);
+  closeSheet(); render();
+  toast('Tolto dal diario', { label: 'Annulla', fn: () => { dayLog(x.k)[x.m] = snap; save.day(x.k); for (const e of snap) if (e.plan) { const f = findPlanItem(e.plan); if (f && !f.it.done) { f.it.done = true; f.it.logId = e.id; } } save.plan(); render(); } });
+}
+/* una voce "intera" già nel diario si può dividere negli ingredienti */
+function splitEntry(k, m, id) {
+  const d = dayLog(k); const e = d[m].find(x => x.id === id); if (!e || (e.kind !== 'recipe' && e.kind !== 'meal')) return;
+  const es = ingredientEntries(e.kind, e.ref, e.f || 1, e.plan); if (!es) { toast('Non riconosco abbastanza ingredienti'); return; }
+  es.forEach(x => { x.id = 'e' + uid(); });
+  d[m].splice(d[m].indexOf(e), 1, ...es);
+  if (e.plan) { const f = findPlanItem(e.plan); if (f && f.it.logId === e.id) { f.it.logId = es[0].id; save.plan(); } }
+  save.day(k); closeSheet(); render(); toast('Diviso negli ingredienti: toccane uno per cambiare la quantità');
+}
+
+/* --- prodotti veri per gli ingredienti --- */
+function prodLabel(f) { return f ? (f.b ? f.n + ' · ' + f.b : f.n) + (f.src === 'nutri' ? ' · valori medi' : f.barcode ? ' · codice a barre' : ' · tuo alimento') : ''; }
+/* ricetta: ingrediente → prodotto che userò nel diario */
+function ingProdHtml(r) {
+  const rows = []; const sv = r.servings || 4;
+  (r.ingr || []).forEach((line, i) => { const p = NUTRI.parse(line, sv); if (p.hdr || p.opt || !p.key || !p.g || p.m[0] < 1) return; const vi = variantOf(p); rows.push({ i, name: vi && vi.fmt ? vi.name : p.key, f: ingProduct(p, vi) }); });
+  if (!rows.length) return '';
+  const real = rows.filter(x => x.f && x.f.barcode).length;
+  return `<details class="prods"><summary>Prodotti per il diario <small>${real} di ${rows.length} con codice a barre</small></summary><p class="sub">Quando registri questa ricetta ogni ingrediente diventa una voce del diario con i valori di questo prodotto. Uso quello che hai in dispensa o che hai scelto: tocca per cambiarlo.</p>
+    <div class="card list">${rows.map(x => `<button class="lrow" data-a="ingpick" data-rid="${esc(r.id)}" data-i="${x.i}"><span><b>${esc(x.name)}</b><small>${x.f ? esc(prodLabel(x.f)) : 'valori medi (tabelle CREA)'}</small></span>${IC.chev}</button>`).join('')}</div></details>`;
+}
+/* scelta del prodotto per un ingrediente (da una ricetta o da una voce del diario) */
+function ingCtxFromLine(rid, i) { const r = S.rmap[rid]; if (!r) return null; const p = NUTRI.parse(r.ingr[+i], r.servings || 4); const vi = variantOf(p); return { key: ingKey(p, vi), iv: ivOf(vi), name: vi && vi.fmt ? vi.name : p.key, pu: p.u, k100: p.g ? p.m[0] / p.g * 100 : 0 }; }
+function ingCtxFromEntry(k, m, id) { const e = dayLog(k)[m].find(x => x.id === id); if (!e || !e.iv) return null; const f = S.fmap[e.ref]; return { key: e.iv.v, iv: e.iv, name: e.in || e.n, pu: f && f.u === 'pz' ? 'pz' : 'g', k100: f && f.u !== 'pz' ? f.per.k : 0, k, m, eid: id }; }
+function ingPickSheet(c) {
+  if (!c) return; S.ip = c; const cur = (S.settings.ingMap || {})[c.key];
+  const cands = productCands(c.iv, c.pu).slice(0, 8);
+  sheet(`<h3>Prodotto per: ${esc(c.name.toLowerCase())}</h3><p class="sub">Lo uso ogni volta che una ricetta ha questo ingrediente${c.eid ? ', e aggiorno subito questa voce del diario' : ''}. I prodotti che scansioni in dispensa li uso da soli finché ce li hai.</p>
+    <div class="alts">${cands.map(f => `<button class="row rr${cur === f.id ? ' on' : ''}" data-a="ingset" data-id="${esc(f.id)}"><span><b>${esc(f.n)}</b><small>${esc([f.b, f.barcode ? 'codice a barre' : 'tuo alimento', f.u === 'pz' ? fmt(f.per.k) + ' kcal al pezzo' : fmt(f.per.k) + ' kcal/100 g'].filter(Boolean).join(' · '))}</small></span></button>`).join('') || '<p class="empty">Tra i tuoi alimenti non ce n\'è uno adatto.</p>'}</div>
+    <div class="menu"><button data-a="ingscan">Scansiona il codice a barre</button><button data-a="ingoff">Cerca su Open Food Facts</button><button data-a="ingset" data-id="gen">Valori medi (tabelle CREA)</button>${cur ? '<button data-a="ingset" data-id="">Scelta automatica</button>' : ''}</div>`);
+}
+async function ingOffSheet() {
+  const c = S.ip; if (!c) return; const pseudo = { id: 'ing', n: c.name, b: '', u: c.pu === 'pz' ? 'pz' : 'g', per: { k: c.k100 } };
+  sheet(`<h3>${esc(c.name)} su Open Food Facts</h3><div class="boot sm"><div class="spin"></div><p>Cerco…</p></div>`);
+  try {
+    const cands = await offCandidates(pseudo); S.ipOff = {}; for (const x of cands) S.ipOff[x.pr.code] = x.pr;
+    sheet(`<h3>${esc(c.name)} su Open Food Facts</h3><p class="sub">Scegli la confezione che compri: salvo il prodotto con i valori dell'etichetta e il codice a barre.</p>
+      <div class="alts">${cands.slice(0, 10).map(({ pr }) => { const k = offKcal(pr); return `<button class="row rr" data-a="ingoffpick" data-code="${esc(pr.code)}"><span><b>${esc(pr.product_name_it || pr.product_name)}</b><small>${esc([pr.brands, pr.quantity].filter(Boolean).join(' · '))}${k != null ? ` · ${fmt(k)} kcal/100 g` : ''}</small></span></button>`; }).join('') || '<p class="empty">Nessun prodotto trovato.</p>'}</div>`);
+  } catch (e) { sheet(`<h3>${esc(c.name)}</h3><div class="note">${offFailText()}</div>`); }
+}
+function ingOffPick(code) {
+  const pr = (S.ipOff || {})[code]; if (!pr) return; const have = S.foods.find(x => x.barcode === code && x.per && x.per.k > 0);
+  const f = have || offToFood(pr, code); if (!f || f.incomplete) { toast('Questo prodotto non ha i valori nutrizionali: scegline un altro'); return; }
+  ingSet(ensureFood(f).id);
+}
+/* scansione del codice a barre per un ingrediente */
+async function ingFromBarcode(code) {
+  let f = S.foods.find(x => x.barcode === code && x.per && x.per.k > 0);
+  if (!f) {
+    scanMsg(`Codice ${code}: cerco su Open Food Facts…`);
+    try { const j = await fetchJSON(`${OFF}/api/v2/product/${code}.json?fields=code,product_name,product_name_it,brands,quantity,serving_size,serving_quantity,nutriments`); if (j && j.status === 1 && j.product) { const nf = offToFood(j.product, code); if (nf && !nf.incomplete) f = ensureFood(nf); } } catch (e) { }
+  }
+  stopScan(); pop();
+  if (!f) { toast('Non trovo i valori di questo prodotto: aggiungilo da "Aggiungi alimento" e poi sceglilo qui'); return; }
+  ingSet(f.id);
+}
+function ingSet(fid) {
+  const c = S.ip; if (!c) return; const M = S.settings.ingMap = S.settings.ingMap || {};
+  if (fid) M[c.key] = fid; else delete M[c.key]; save.settings();
+  if (c.eid) { // aggiorno la voce del diario con lo stesso peso dell'ingrediente
+    const e = dayLog(c.k)[c.m].find(x => x.id === c.eid);
+    let f = fid && fid !== 'gen' ? S.fmap[fid] : null;
+    if (e && !f) { const r = e.grp && S.rmap[e.grp.ref]; const p = r && (r.ingr || []).map(l => NUTRI.parse(l, r.servings || 4)).find(x => x.key && x.g && ingKey(x, variantOf(x)) === c.key); if (p) f = genericFood(p, variantOf(p)); }
+    const q = e && f ? qtyFor(f, e.ig, null) : null;
+    if (f && q) { e.ref = f.id; e.n = f.n; e.u = f.u; e.q = roundQ(q, f.u); e.v = foodVals(f, e.q); save.day(c.k); }
+  }
+  closeSheet(); render(); toast(fid === 'gen' ? 'Uso i valori medi' : fid ? 'Prodotto scelto' : 'Torno alla scelta automatica');
+}
+function gxProdSheet() {
+  const list = grpEntries().filter(e => e.iv);
+  sheet(`<h3>Prodotti degli ingredienti</h3><p class="sub">Tocca un ingrediente per usare un prodotto vero: codice a barre e valori dell'etichetta.</p><div class="card list">${list.map(e => `<button class="lrow" data-a="ingpicke" data-id="${e.id}"><span><b>${esc(e.in || e.n)}</b><small>${esc(prodLabel(S.fmap[e.ref]) || e.n)}</small></span>${IC.chev}</button>`).join('')}</div>`);
+}
+
+/* ===== Porzioni di ognuno e peso dei piatti: pesi tutto il cotto e l'app dice quanto mettere in ogni piatto ===== */
+/* porzioni di famiglia di questo piatto (se le hai cambiate qui) o quelle abituali delle impostazioni */
+function famOf(it) { const f = (it && it.fam) || S.settings.family || {}; return { partner: f.partner || 0, kids: (f.kids || []).slice() }; }
+const famSum = fm => fm.partner + fm.kids.reduce((a, b) => a + b, 0);
+/* il piatto che hai cucinato da cui viene questa voce del piano (se stesso, o l'originale di un avanzo) */
+function cookSrc(it) { if (!it) return null; if (it.cook === 'tutti') return it; if (it.cook === 'avanzo' && it.src) { const s = findPlanItem(it.src); return s ? s.it : null; } return null; }
+const gPerPortion = s => s && s.cw > 0 ? s.cw / (cookPortions(s) || 1) : 0;
+/* grammi del tuo piatto per una voce del piano, se hai pesato il cotto */
+function plateGrams(it) { const s = cookSrc(it); const g = gPerPortion(s); return g ? Math.round(g * (it.f || 1)) : 0; }
+const dayName = dk => (GGL[k2d(dk).getDay()] || '').toLowerCase() + ' ' + k2d(dk).getDate();
+function cwHint(it) {
+  const g = gPerPortion(it);
+  return g ? `1 porzione pesa ${fmt(g)} g: accanto a ognuno trovi i grammi del suo piatto, avanzi compresi.` : 'Quando è pronto e condito, pesalo tutto (fai la tara della pentola o della ciotola) e scrivi il peso: ti dico quanti grammi mettere in ogni piatto e nel contenitore per il pranzo dopo.';
+}
+function portionsBlock(dk, m, it) {
+  const fm = famOf(it); const lefts = leftoversOf(it.id); const g = gPerPortion(it);
+  const gr = p => `<span class="pwg" data-p="${p}">${g && p > 0 ? fmt(g * p) + ' g' : ''}</span>`;
+  const row = (who, sub, w, val, ex = '') => `<div class="pw"><span class="pwn"><b>${who}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="step sm"><button data-a="pwf" data-w="${w}"${ex} data-d="-0.1" aria-label="Meno">−</button><b>${fmt(val, 2)}</b><button data-a="pwf" data-w="${w}"${ex} data-d="0.1" aria-label="Più">+</button></span>${gr(val)}</div>`;
+  let h = row('Tu', MEAL_LABEL[m].toLowerCase() + ' di ' + dayName(dk), 'me', it.f || 1);
+  for (const x of lefts) h += row('Tu', MEAL_LABEL[x.m].toLowerCase() + ' di ' + dayName(x.dk) + ' (avanzo)', 'lo', x.it.f || 1, ` data-id="${x.it.id}"`);
+  h += row('Tua moglie', '', 'partner', fm.partner);
+  fm.kids.forEach((k, i) => { h += row('Figlio ' + (i + 1), '', String(i), k); });
+  h += row('In più', 'ospiti, un altro pranzo…', 'extra', it.extra || 0);
+  h += `<div class="pw tot"><span class="pwn"><b>In tutto</b></span><b class="pwt">${fmt(cookPortions(it), 2)} porzioni</b><span class="pwg t">${it.cw > 0 ? fmt(it.cw) + ' g' : ''}</span></div>`;
+  const same = !it.fam || JSON.stringify(famOf(it)) === JSON.stringify(famOf(null));
+  return `<div class="lab">Porzioni <small>· quanto mangia ognuno</small></div><div class="porzw">${h}</div>
+    <label class="cwl">Peso totale cotto<span class="cwi"><input id="cwin" type="number" inputmode="numeric" min="0" step="1" placeholder="es. 1000" value="${it.cw > 0 ? it.cw : ''}" aria-label="Peso totale cotto in grammi"><i>g</i></span></label>
+    <p class="sub" id="cwhint">${cwHint(it)}</p>
+    ${same ? '' : '<div class="row2"><button class="btn ghost sm" data-a="pwdef">Usa queste porzioni di famiglia anche per gli altri piatti</button></div>'}`;
+}
+/* per un avanzo: quanto pesa il tuo contenitore */
+function leftoverNote(it) {
+  const s = cookSrc(it); if (!s) return '';
+  const f = findPlanItem(s.id); const where = f ? MEAL_LABEL[f.m].toLowerCase() + ' di ' + dayName(f.dk) : 'quando lo cucini';
+  const g = plateGrams(it);
+  return g ? `<p class="pwbig"><b>${fmt(g)} g</b> nel tuo contenitore <small>(${fmt(it.f || 1, 2)} porzioni, dal cotto pesato a ${esc(where)})</small></p>` : `<p class="sub">Quando cucini (${esc(where)}) pesa tutto il cotto e scrivi il peso nella sua scheda: qui vedrai quanti grammi mettere nel contenitore.</p>`;
+}
+function pwStep(d) {
+  const c = planCtx(); if (!c.it) return; const it = c.it; const st = +d.d; const r2 = x => Math.round(x * 100) / 100;
+  if (d.w === 'me') it.f = Math.max(0.1, r2((it.f || 1) + st));
+  else if (d.w === 'lo') { const x = findPlanItem(d.id); if (x) x.it.f = Math.max(0.1, r2((x.it.f || 1) + st)); }
+  else if (d.w === 'extra') it.extra = Math.max(0, r2((it.extra || 0) + st));
+  else {
+    const fm = it.fam || (it.fam = famOf(it));
+    if (d.w === 'partner') fm.partner = Math.max(0, Math.min(2, r2(fm.partner + st))); else fm.kids[+d.w] = Math.max(0, Math.min(2, r2((fm.kids[+d.w] || 0) + st)));
+    if (JSON.stringify(famOf(it)) === JSON.stringify(famOf(null))) delete it.fam;
+  }
+  if (!it.extra) delete it.extra;
+  save.plan(); render(); refreshSheet(() => planItemSheet(c.dk, c.m, c.id));
+}
+function pwDefault() { const c = planCtx(); if (!c.it || !c.it.fam) return; S.settings.family = famOf(c.it); delete c.it.fam; save.settings(); save.plan(); render(); refreshSheet(() => planItemSheet(c.dk, c.m, c.id)); toast('Porzioni di famiglia aggiornate'); }
+/* mentre scrivi il peso aggiorno i grammi di ogni piatto senza ridisegnare la scheda */
+function cwInput(el) {
+  const c = planCtx(); if (!c.it) return; const v = parseFloat(String(el.value).replace(',', '.'));
+  if (v > 0) c.it.cw = Math.round(v); else delete c.it.cw; save.plan();
+  const g = gPerPortion(c.it);
+  document.querySelectorAll('#sheet .pwg[data-p]').forEach(s => { s.textContent = g && +s.dataset.p > 0 ? fmt(g * +s.dataset.p) + ' g' : ''; });
+  const t = $('#sheet .pwg.t'); if (t) t.textContent = c.it.cw ? fmt(c.it.cw) + ' g' : '';
+  const hn = $('#cwhint'); if (hn) hn.textContent = cwHint(c.it);
+}
+/* nel diario: peso del piatto che hai davanti → porzioni */
+function diaryGpp(planId) { if (!planId) return 0; const x = findPlanItem(planId); return x ? gPerPortion(cookSrc(x.it)) : 0; }
+function plateField(id, gpp, f) { return gpp ? `<label class="cwl">Peso del tuo piatto<span class="cwi"><input id="${id}" type="number" inputmode="numeric" min="0" step="1" value="${Math.round(gpp * f)}" aria-label="Peso del piatto in grammi"><i>g</i></span></label><p class="sub">1 porzione pesa ${fmt(gpp)} g (dal cotto pesato): se il piatto pesa di più o di meno, scrivilo e aggiorno le quantità.</p>` : ''; }
+/* dosi da cucinare per le porzioni di questo piatto */
+function dosesHtml(it) {
+  const r = S.rmap[it.ref]; const por = cookPortions(it); if (!r || !por) return '';
+  const sc = por / realServ(r);
+  return `<details class="doses"><summary>Dosi per ${fmt(por, 1)} porzioni</summary><ul class="ingl">${(r.ingr || []).map(l => scaledLine(l, sc, r.servings)).join('')}</ul></details>`;
+}
+
+/* ===== Diario → dispensa: quello che registri lo tolgo dalla dispensa =====
+   Alimenti: una spunta nella pagina dell'alimento (o il pulsante nell'avviso, per l'aggiunta veloce).
+   Ricette e pasti: la quantità cucinata viene tolta quando li registri, anche se in dispensa ce n'è solo una parte.
+   Ogni volta l'avviso ha "Annulla", che rimette la dispensa com'era. */
+function foodTakeLine(f, q) {
+  const sv = scanVariant(f.n, f.b);
+  return { fid: f.id, vi: sv.vi, q, u: f.u, g: f.u === 'pz' ? (f.pw ? q * f.pw : null) : q, key: sv.p && sv.p.key };
+}
+function recipeTakeLines(r, portions) {
+  const sc = portions / realServ(r); const out = [];
+  for (const line of r.ingr || []) {
+    const p = NUTRI.parse(line, r.servings); if (p.hdr || p.opt || (p.base && p.q == null)) continue; // sale, olio "q.b.": non li conto
+    const vi = variantOf(p); if (!vi) continue;
+    out.push({ vi, q: p.q == null ? null : p.q * sc, u: p.u, g: p.g ? p.g * sc : null, key: p.key });
+  }
+  return out;
+}
+function mealTakeLines(m, f) { return ((m && m.items) || []).filter(([fid]) => S.fmap[fid]).map(([fid, q]) => foodTakeLine(S.fmap[fid], q * (f || 1))); }
+function itemTakeLines(it) {
+  if (it.t === 'recipe') { const r = S.rmap[it.ref]; return r ? recipeTakeLines(r, cookPortions(it)) : []; }
+  if (it.t === 'meal') return mealTakeLines(S.mmap[it.ref], it.f);
+  if (it.t === 'food') { const f = S.fmap[it.ref]; return f ? [foodTakeLine(f, (it.q || f.sv) * (it.f || 1))] : []; }
+  return [];
+}
+/* toglie una riga: prima il prodotto scansionato (stesso alimento), poi la stessa variante; restituisce il nome usato */
+function takeLine(l, opened) {
+  if (l.fid) { const x = S.pantry.find(y => y.fid === l.fid); if (x && takePantry(y => y.fid === l.fid, l.q, l.u, l.g, l.key, opened)) return x.n; }
+  if (!l.vi) return null;
+  const res = takeVar(l.vi, l.q, l.u, l.g, l.key); if (!res) return null;
+  opened.push(...res.opened); return res.name;
+}
+/* cosa toglierei, senza toccare la dispensa */
+function pantryPreview(lines) {
+  const real = S.pantry; S.pantry = clone(real); let fin;
+  try { const op = []; for (const l of lines) takeLine(l, op); fin = S.pantry; } finally { S.pantry = real; }
+  const after = new Map(fin.map(x => [x.id, x])); const out = [];
+  for (const x of real) { const a = after.get(x.id); if (!a) out.push({ x, took: x.q, gone: true }); else if (x.q != null && a.q != null && x.q - a.q > 0.0001) out.push({ x, took: x.q - a.q, left: a.q }); }
+  return out;
+}
+function pantryApply(lines) {
+  const before = clone(S.pantry); const opened = [], used = [];
+  for (const l of lines) { const n = takeLine(l, opened); if (n && !used.includes(n)) used.push(n); }
+  if (!used.length) return null;
+  save.pantry(); return { before, used, opened };
+}
+function pantryUndo(res) { return { label: 'Annulla', fn: () => { S.pantry = res.before; save.pantry(); render(); toast('Dispensa come prima'); } }; }
+function pantryToast(prefix, res) { toast(`${prefix ? prefix + ' · ' : ''}tolto dalla dispensa: ${res.used.slice(0, 3).join(', ').toLowerCase()}${res.used.length > 3 ? '…' : ''}`, pantryUndo(res)); }
+const panQ = (q, u) => q == null ? '' : u === 'pz' ? fmt(q, 1) : fmt(q) + ' ' + (u || 'g');
+function previewText(list, max = 4) {
+  const t = list.slice(0, max).map(({ x, took, gone, left }) => `${x.n}: ${gone ? (took != null ? panQ(took, x.u) + ', la finisci' : 'la finisci') : panQ(took, x.u) + ' (restano ' + panQ(left, x.u) + ')'}`);
+  return t.join(' · ') + (list.length > max ? ` · e altri ${list.length - max}` : '');
+}
+/* pagina dell'alimento: la spunta */
+function foodPanHtml(p, f, q) {
+  if (p.eid || p.target === 'plan' || p.target === 'meal' || p.target === 'pantry') return '';
+  const nd = (p.days || [p.k]).length; const prev = pantryPreview([foodTakeLine(f, q * nd)]); if (!prev.length) return '';
+  if (p.pan == null) p.pan = true;
+  return `<label class="panchk"><input type="checkbox" id="fdpan" ${p.pan ? 'checked' : ''}><span><b>Togli dalla dispensa</b><small>${esc(previewText(prev))}</small></span></label>`;
+}
+/* foglio di ricetta o pasto salvato: quanto togliere */
+function psPanOpts(o) {
+  if (S.ps.kind === 'meal') return [['no', 'No'], ['me', 'Sì']];
+  const fam = famSum(famOf(null)); return [['no', 'Niente'], ['me', 'La tua porzione'], ['tutti', `Per tutti · ${fmt(S.ps.f + fam, 1)}`], ['lo', `+ pranzo dopo · ${fmt(S.ps.f + fam + 1, 1)}`]];
+}
+function psPanLines() {
+  const ps = S.ps; if (!ps || ps.pan === 'no') return [];
+  if (ps.kind === 'meal') return mealTakeLines(S.mmap[ps.id], ps.f);
+  const r = S.rmap[ps.id]; if (!r) return [];
+  const fam = famSum(famOf(null)); const por = ps.pan === 'me' ? ps.f : ps.pan === 'lo' ? ps.f + fam + 1 : ps.f + fam;
+  return recipeTakeLines(r, por);
+}
+function psPanHtml() {
+  const ps = S.ps; if (!ps || ps.target === 'plan') return '';
+  const o = ps.kind === 'recipe' ? S.rmap[ps.id] : S.mmap[ps.id]; if (!o) return '';
+  if (ps.pan == null) { // per tutti se è un piatto principale a pranzo o cena, come nel piano
+    const all = ps.kind === 'recipe' ? recipeTakeLines(o, ps.f + famSum(famOf(null)) + 1) : mealTakeLines(o, ps.f);
+    if (!pantryPreview(all).length) { ps.pan = 'none'; return ''; }
+    ps.pan = ps.kind === 'meal' ? 'me' : isMainDish(o) && (ps.m === 'pranzo' || ps.m === 'cena') ? 'tutti' : 'me';
+  }
+  if (ps.pan === 'none') return '';
+  const prev = ps.pan === 'no' ? [] : pantryPreview(psPanLines());
+  return `<div class="pansec"><div class="lab">Togli dalla dispensa</div><div class="chips">${psPanOpts(o).map(([k, l]) => `<button class="chip sm${ps.pan === k ? ' on' : ''}" data-a="pspan" data-v="${k}">${esc(l)}</button>`).join('')}</div>
+    <p class="sub">${ps.pan === 'no' ? 'La dispensa resta com\'è.' : prev.length ? esc(previewText(prev, 6)) : 'Con queste dosi in dispensa non c\'è niente da togliere.'}</p></div>`;
+}
+/* avviso dopo un'aggiunta veloce: un tocco per togliere dalla dispensa */
+function offerPantry(msg, lines) {
+  const prev = lines.length ? pantryPreview(lines) : []; if (!prev.length) { toast(msg); return; }
+  toast(`${msg} · in dispensa: ${prev.slice(0, 2).map(y => y.x.n.toLowerCase()).join(', ')}${prev.length > 2 ? '…' : ''}`, { label: 'Togli', fn: () => { const res = pantryApply(lines); if (res) { render(); pantryToast('', res); } } });
+}
+function entriesTakeLines(list) { return list.filter(e => e.kind === 'food' && !e.grp && S.fmap[e.ref]).map(e => foodTakeLine(S.fmap[e.ref], e.q)); }
 
 /* ===== Progresso: come "Nutrizione" di MyFitnessPal (calorie, nutrienti, macro; giorno o settimana) ===== */
 const MEAL_COL = { colazione: 'var(--m1)', pranzo: 'var(--m2)', cena: 'var(--m3)', snack: 'var(--m4)' };
@@ -2688,12 +3148,9 @@ function viewSettings() {
     <button class="lrow" data-a="goal" data-d="def"><span><b>Predefinito</b><small>${goalLine(G.def)}</small></span>${IC.chev}</button>
     ${WD.map(d => { const own = G.days && G.days[d]; return `<button class="lrow" data-a="goal" data-d="${d}"><span><b>${GGL[d]}</b><small>${own ? goalLine(Object.assign({}, G.def, own)) : 'come il predefinito'}</small></span>${own ? '<em class="tag">personalizzato</em>' : ''}${IC.chev}</button>`; }).join('')}
   </div><p class="sub">Come in MyFitnessPal: i giorni con un obiettivo diverso (per te sabato e domenica) valgono per diario, piano e progressi.</p>
-  <h3 class="sech">Famiglia</h3><div class="card">
-    <p class="sub">Quando cucini "per tutti" preparo queste porzioni oltre alla tua.</p>
-    <div class="frow2"><span>Tua moglie</span><span class="step sm"><button data-a="fam" data-w="partner" data-d="-0.1">−</button><b>×${fmt(fam.partner || 0, 1)}</b><button data-a="fam" data-w="partner" data-d="0.1">+</button></span></div>
-    ${(fam.kids || []).map((k, i) => `<div class="frow2"><span>Figlio ${i + 1}</span><span class="step sm"><button data-a="fam" data-w="${i}" data-d="-0.1">−</button><b>×${fmt(k, 1)}</b><button data-a="fam" data-w="${i}" data-d="0.1">+</button></span></div>`).join('')}
-    <div class="row2"><button class="btn ghost sm" data-a="famkid" data-d="1">+ Aggiungi un bambino</button>${(fam.kids || []).length ? '<button class="btn ghost sm" data-a="famkid" data-d="-1">Togli l\'ultimo</button>' : ''}</div>
-    <p class="sub">In totale: ${fmt(familyPortions(), 1)} porzioni + la tua.</p></div>
+  <h3 class="sech">Porzioni</h3><div class="card">${famHtml()}</div>
+  <h3 class="sech">Diario</h3><div class="card"><label class="fr"><span>Ricette e pasti salvati</span><select data-lm="1">${[['ingredienti', 'Per ingredienti'], ['piatto', 'Come una sola voce']].map(([k, l]) => `<option value="${k}" ${(st.logMode || 'ingredienti') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <p class="sub">Per ingredienti: ogni ingrediente diventa una voce che puoi cambiare (olio 10 g, pasta 100 g…). Uso i prodotti con codice a barre che hai in dispensa o che hai scelto nella ricetta, altrimenti i valori medi.</p></div>
   <h3 class="sech">Abitudini per il piano</h3><div class="card">
     <button class="card online" data-a="lhsheet"><span class="ai">${IC.progresso}</span><span><b>Impara dal diario</b><small>Colazioni, spuntini, frutta e cene fuori che registri più spesso${H.autoLearn ? ' · aggiornamento automatico attivo' : ''}</small></span></button>
     <div class="lab">Colazioni a rotazione</div><div class="chips">${S.meals.map(m => `<button class="chip sm${(H.breakfasts || []).includes(m.id) ? ' on' : ''}" data-a="hab" data-f="breakfasts" data-id="${esc(m.id)}">${esc(m.n)}</button>`).join('')}</div>
@@ -2793,7 +3250,7 @@ function viewWelcome() {
 }
 
 /* ===== Avvio, disegno delle schermate, gestione dei tocchi ===== */
-const APP_VERSION = '1.5.1';
+const APP_VERSION = '1.6.1';
 const TABS = [['oggi', 'Oggi'], ['piano', 'Piano'], ['ricette', 'Ricette'], ['spesa', 'Spesa'], ['progresso', 'Progresso']];
 function viewTab(t) { return t === 'piano' ? viewPiano() : t === 'ricette' ? viewRicette() : t === 'spesa' ? viewSpesa() : t === 'progresso' ? viewProgresso() : viewOggi(); }
 function viewPage(p) {
@@ -2820,13 +3277,16 @@ function popToBeforeAdd() { const n = S.stack.findIndex(x => x.p === 'add'); if 
 function entrySheet(m, id) {
   const k = S.day; const e = ((S.days[k] || {})[m] || []).find(x => x.id === id); if (!e) return;
   if (e.kind === 'food' && S.fmap[e.ref]) { push({ p: 'food', fid: e.ref, k, m, eid: e.id, em: m, q: e.q }); return; }
-  S.es = { k, m, id, f: e.f || 1, base: e.kind === 'quick' ? null : vmul(e.v, 1 / (e.f || 1)) };
-  const draw = () => { const v = S.es.base ? vmul(S.es.base, S.es.f) : e.v; return `<h3>${esc(e.n)}</h3><p class="sub">${MEAL_LABEL[m]} · ${esc(dLabel(k))}</p>
-    ${S.es.base ? `<div class="step"><button data-a="esf" data-d="-0.25">−</button><b>${fmt(S.es.f, 2)} ${e.kind === 'recipe' ? (S.es.f === 1 ? 'porzione' : 'porzioni') : '×'}</b><button data-a="esf" data-d="0.25">+</button></div>` : ''}
-    <div class="mgrid4"><div><b>${fmt(v.k)}</b><span>cal</span></div><div><b>${fmt(v.C)}</b><span>carbo</span></div><div><b>${fmt(v.F)}</b><span>grassi</span></div><div><b>${fmt(v.P)}</b><span>proteine</span></div></div>
+  const gpp = e.kind === 'recipe' ? diaryGpp(e.plan) : 0;
+  S.es = { k, m, id, f: e.f || 1, base: e.kind === 'quick' ? null : vmul(e.v, 1 / (e.f || 1)), gpp };
+  const dyn = () => { const v = S.es.base ? vmul(S.es.base, S.es.f) : e.v; return `${S.es.base ? `<div class="step"><button data-a="esf" data-d="-0.1">−</button><b>${fmt(S.es.f, 2)} ${e.kind === 'recipe' ? (S.es.f === 1 ? 'porzione' : 'porzioni') : '×'}</b><button data-a="esf" data-d="0.1">+</button></div>` : ''}
+    <div class="mgrid4"><div><b>${fmt(v.k)}</b><span>cal</span></div><div><b>${fmt(v.C)}</b><span>carbo</span></div><div><b>${fmt(v.F)}</b><span>grassi</span></div><div><b>${fmt(v.P)}</b><span>proteine</span></div></div>`; };
+  const canSplit = (e.kind === 'recipe' && S.rmap[e.ref]) || (e.kind === 'meal' && S.mmap[e.ref]);
+  const draw = () => `<h3>${esc(e.n)}</h3><p class="sub">${MEAL_LABEL[m]} · ${esc(dLabel(k))}${e.grp ? ' · ' + esc(e.grp.n) : ''}</p>
+    <div id="esdyn">${dyn()}</div>${S.es.base ? plateField('esw', gpp, S.es.f) : ''}
     <div class="row2">${S.es.base ? '<button class="btn" data-a="esok">Salva</button>' : ''}<button class="btn warn" data-a="esdel">${IC.trash} Elimina</button></div>
-    ${e.kind === 'recipe' && S.rmap[e.ref] ? `<div class="menu"><button data-a="recipe" data-id="${esc(e.ref)}">Apri la ricetta</button></div>` : ''}`; };
-  S.es.draw = draw; sheet(draw());
+    ${canSplit || (e.kind === 'recipe' && S.rmap[e.ref]) ? `<div class="menu">${canSplit ? '<button data-a="esplit">Dividi in ingredienti (modifichi le quantità una per una)</button>' : ''}${e.kind === 'recipe' && S.rmap[e.ref] ? `<button data-a="recipe" data-id="${esc(e.ref)}">Apri la ricetta</button>` : ''}</div>` : ''}`;
+  S.es.draw = draw; S.es.dyn = dyn; sheet(draw());
 }
 function copyPrevWeek() {
   const wk = S.planWk; const idmap = {}; let n = 0;
@@ -2836,7 +3296,7 @@ function copyPrevWeek() {
   save.plan(); return n;
 }
 function recipeText(r, sv) {
-  const sc = sv / (r.servings || 4);
+  const sc = sv / realServ(r);
   return `${r.title}\nPer ${fmt(sv, 1)} porzioni\n\nINGREDIENTI\n` + (r.ingr || []).map(l => { const p = NUTRI.parse(l, r.servings); return p.hdr ? '\n' + l : '• ' + (p.q != null && sc !== 1 ? qtyText(p.q * sc, p.u) + ' ' + p.n : l); }).join('\n') + '\n\nPREPARAZIONE\n' + (r.steps || []).map((s, i) => (i + 1) + '. ' + s.replace(/^\d+\.\s*/, '')).join('\n') + (r.source ? '\n\n' + r.source : '');
 }
 async function shareText(title, t) {
@@ -2853,12 +3313,16 @@ const A = {
   gopantry: () => { S.shopTab = 'dispensa'; setTab('spesa'); },
   add: d => { S.addTab = 'tutti'; push({ p: 'add', k: S.day, m: d.m || guessMeal(), q: '' }); },
   mealmenu: (d, el) => { if (S.popFor === el) { closePop(); return; } mealMenu(d.m, el); }, editent: d => entrySheet(d.m, d.id),
-  esf: d => { S.es.f = Math.max(0.25, r1(S.es.f + +d.d)); refreshSheet(() => { $('#sheet .sheet-in').innerHTML = S.es.draw(); }); },
+  esf: d => { S.es.f = Math.max(0.1, r1(S.es.f + +d.d)); refreshSheet(() => { $('#sheet .sheet-in').innerHTML = S.es.draw(); }); },
+  esplit: () => { const { k, m, id } = S.es; splitEntry(k, m, id); },
+  grpent: d => grpSheet(d.m, d.g), gxf: d => { S.gx.f = Math.max(0.1, r1(S.gx.f + +d.d)); gxRedraw(); }, gxok: () => grpSave(), gxmerge: () => grpMerge(), gxdel: () => grpDelete(), gxprod: () => gxProdSheet(),
+  ingpick: d => ingPickSheet(ingCtxFromLine(d.rid, d.i)), ingpicke: d => ingPickSheet(ingCtxFromEntry(S.gx.k, S.gx.m, d.id)), ingset: d => ingSet(d.id), ingoff: () => ingOffSheet(), ingoffpick: d => ingOffPick(d.code),
+  ingscan: () => { closeSheet(); push({ p: 'scan', target: 'ing', k: S.day, m: 'cena' }); },
   esok: () => { const { k, m, id, f, base } = S.es; const e = dayLog(k)[m].find(x => x.id === id); if (e) { e.f = f; e.v = vmul(base, f); save.day(k); } closeSheet(); render(); },
   esdel: () => { const { k, m, id } = S.es; removeEntry(k, m, id); closeSheet(); render(); toast('Voce eliminata'); },
   logplan: d => { const it = (planDay(S.day)[d.m] || []).find(x => x.id === d.id); if (!it) return; logFromPlan(S.day, d.m, it); render(); if (!(it.cook === 'tutti' || it.cook === 'me')) toast(itemName(it) + ' registrato'); },
   planitem: d => planItemSheet(d.k, d.m, d.id),
-  again: d => { const k = S.day; const y = (S.days[addD(k, -1)] || {})[d.m] || []; for (const e of y) { const c = clone(e); delete c.id; delete c.plan; logEntry(k, d.m, c); } closeSheet(); render(); toast(`${y.length} ${y.length === 1 ? 'voce copiata' : 'voci copiate'} da ieri`); },
+  again: d => { const k = S.day; const y = (S.days[addD(k, -1)] || {})[d.m] || []; for (const c of cloneEntries(y)) logEntry(k, d.m, c); closeSheet(); render(); offerPantry(`${y.length} ${y.length === 1 ? 'voce copiata' : 'voci copiate'} da ieri`, k === today() ? entriesTakeLines(y) : []); },
   savemeal: d => push({ p: 'mealedit', draft: mealDraftFromDiary(S.day, d.m) }),
   saverec: d => { push({ p: 'recedit', draft: recipeDraftFromDiary(S.day, d.m) }); toast('Dai un nome alla ricetta e salva'); }, quick: d => quickSheet(d.m || (top() && top().m) || guessMeal()),
   cpfrom: d => copySheet('from', d.m), cpto: d => copySheet('to', d.m), cpok: () => copyOk(),
@@ -2874,8 +3338,8 @@ const A = {
   offfood: d => { const p = top(); push({ p: 'food', food: S.offCache[d.id], k: p.k, m: p.m, target: p.target }); },
   qadd: d => quickAddFood(d.id, top()),
   mealt: d => { const p = top(); if (p.target === 'meal') { const m = S.mmap[d.id]; addToMealDraft(m.items, m.n); pop(S.stack.length - 1 - mealEditorPage()); return; } portionSheet('meal', d.id, p); },
-  qaddm: d => { const p = top(); if (p.target === 'meal') { const m = S.mmap[d.id]; addToMealDraft(m.items, m.n); return; } const it = { id: 'p' + uid(), t: 'meal', ref: d.id, f: 1, cook: 'me', lock: true }; if (p.target === 'plan') { planDay(p.k)[p.m].push(it); save.plan(); } else logEntry(p.k, p.m, { kind: 'meal', ref: d.id, n: itemName(it), f: 1, v: itemVals(it) }); toast(`${itemName(it)} in ${MEAL_LABEL[p.m].toLowerCase()}`); },
-  qaddr: d => { const p = top(); const it = { id: 'p' + uid(), t: 'recipe', ref: d.id, f: 1, cook: 'tutti', lock: true }; if (p.target === 'plan') { planDay(p.k)[p.m].push(it); save.plan(); } else logEntry(p.k, p.m, { kind: 'recipe', ref: d.id, n: itemName(it), f: 1, v: itemVals(it) }); toast(`${itemName(it)}: 1 porzione in ${MEAL_LABEL[p.m].toLowerCase()}`); },
+  qaddm: d => { const p = top(); if (p.target === 'meal') { const m = S.mmap[d.id]; addToMealDraft(m.items, m.n); return; } const it = { id: 'p' + uid(), t: 'meal', ref: d.id, f: 1, cook: 'me', lock: true }; if (p.target === 'plan') { planDay(p.k)[p.m].push(it); save.plan(); } else logDish(p.k, p.m, 'meal', d.id, 1); toast(`${itemName(it)} in ${MEAL_LABEL[p.m].toLowerCase()}`); },
+  qaddr: d => { const p = top(); const it = { id: 'p' + uid(), t: 'recipe', ref: d.id, f: 1, cook: 'tutti', lock: true }; if (p.target === 'plan') { planDay(p.k)[p.m].push(it); save.plan(); } else logDish(p.k, p.m, 'recipe', d.id, 1); toast(`${itemName(it)}: 1 porzione in ${MEAL_LABEL[p.m].toLowerCase()}`); },
   newfood: () => { const p = top(); push({ p: 'foodedit', draft: blankFood(''), ctx: { k: p.k, m: p.m, target: p.target } }); },
   foodok: () => foodOk(top()),
   fdday: d => { const p = top(); const s = new Set(p.days || [p.k]); if (s.has(d.k) && s.size > 1) s.delete(d.k); else s.add(d.k); p.days = [...s].sort(); render(); },
@@ -2884,6 +3348,7 @@ const A = {
   delfood: (d, el) => { if (!confirmTap(el, 'Tocca di nuovo per eliminare')) return; S.foods = S.foods.filter(f => f.id !== d.id); reindex(); save.foods(); const n = S.stack.findIndex(x => x.p === 'food'); pop(n >= 0 ? S.stack.length - n : 1); toast('Alimento eliminato'); },
   psf: d => { S.ps.f = Math.max(0.25, r1(S.ps.f + +d.d)); const m = $('#psm') && $('#psm').value; if (m) S.ps.m = m; refreshSheet(() => { $('#sheet .sheet-in').innerHTML = S.ps.draw(); }); },
   psok: () => psOk(),
+  pspan: d => { S.ps.pan = d.v; const m = $('#psm') && $('#psm').value; if (m) S.ps.m = m; refreshSheet(() => { $('#sheet .sheet-in').innerHTML = S.ps.draw(); }); },
   typecode: () => sheet(`<h3>Codice a barre</h3><p class="sub">Le cifre sotto le barre (8 o 13).</p><form class="form" data-f="code"><label class="full">Codice<input name="c" inputmode="numeric" pattern="[0-9]*" autocomplete="off" required></label><button class="btn full" type="submit">Cerca</button></form>`, sh => setTimeout(() => sh.querySelector('input').focus(), 50)),
   // Piano
   pwk: d => { S.planWk = addD(S.planWk, +d.d); render(); },
@@ -2895,7 +3360,8 @@ const A = {
   pclear: (d, el) => { if (!confirmTap(el, 'Tocca di nuovo per svuotare')) return; for (let i = 0; i < 7; i++) { const k = addD(S.planWk, i); const dd = S.plan[k]; if (dd) for (const [m] of MEALS) dd[m] = (dd[m] || []).filter(x => x.done); } save.plan(); closeSheet(); render(); },
   padd: d => { S.addTab = 'tutti'; push({ p: 'add', k: d.k, m: d.m, target: 'plan', q: '' }); },
   mkshop: () => mkShopSheet(),
-  pf: d => { const c = planCtx(); if (!c.it) return; c.it.f = Math.max(0.25, r1((c.it.f || 1) + +d.d)); save.plan(); render(); refreshSheet(() => planItemSheet(c.dk, c.m, c.id)); },
+  pwf: d => pwStep(d), pwdef: () => pwDefault(),
+  pf: d => { const c = planCtx(); if (!c.it) return; c.it.f = Math.max(0.1, Math.round(((c.it.f || 1) + +d.d) * 100) / 100); save.plan(); render(); refreshSheet(() => planItemSheet(c.dk, c.m, c.id)); },
   pcook: d => { const c = planCtx(); if (!c.it) return; c.it.cook = d.c; if (d.c === 'avanzo' && !c.it.src) { for (let i = 1; i <= 3 && !c.it.src; i++) { const pd = S.plan[addD(c.dk, -i)]; if (pd) for (const [m] of MEALS) for (const x of pd[m] || []) if (x.ref === c.it.ref && x.cook === 'tutti') { c.it.src = x.id; x.leftover = 1; } } } if (d.c !== 'avanzo') delete c.it.src; save.plan(); render(); refreshSheet(() => planItemSheet(c.dk, c.m, c.id)); },
   plog: () => { const c = planCtx(); if (!c.it) return; closeSheet(); logFromPlan(c.dk, c.m, c.it); render(); },
   punlog: () => { const c = planCtx(); if (!c.it) return; unlogPlan(c.dk, c.m, c.it); closeSheet(); render(); },
@@ -2915,11 +3381,13 @@ const A = {
   pasteok: () => { const t = $('#pastetxt').value; if (!t.trim()) return; push({ p: 'recedit', draft: parsePasted(t) }); },
   ricf: d => { if (S.ricF.has(d.k)) S.ricF.delete(d.k); else S.ricF.add(d.k); render(); },
   recipe: d => { const p = top(); if (p && p.p === 'add' && $('#sheet').hidden) { portionSheet('recipe', d.id, p); return; } push({ p: 'recipe', id: d.id }); },
-  sharerec: () => { const p = top(); const r = S.rmap[p.id]; if (r) shareText(r.title, recipeText(r, p.sv)); },
+  sharerec: () => { const p = top(); const r = S.rmap[p.id]; if (r) shareText(r.title, recipeText(r, p.por || realServ(r))); },
   editrec: d => push({ p: 'recedit', draft: clone(S.rmap[d.id]) }),
-  rsv: d => { const p = top(); p.sv = Math.max(1, (p.sv || 1) + +d.d); const y = window.scrollY; render(); window.scrollTo(0, y); },
-  rsv0: () => { const p = top(); p.sv = S.rmap[p.id].servings; const y = window.scrollY; render(); window.scrollTo(0, y); },
-  rshop: () => { const p = top(); const r = S.rmap[p.id]; const n = shopFromRecipe(r, p.sv); render(); toast(`${n} ingredienti in lista`, { label: 'Vedi', fn: () => { S.shopTab = 'lista'; setTab('spesa'); } }); },
+  rsv: d => { const p = top(); p.por = Math.max(0.5, r1((p.por || 1) + +d.d)); const y = window.scrollY; render(); window.scrollTo(0, y); },
+  rsv0: () => { const p = top(); p.por = realServ(S.rmap[p.id]); const y = window.scrollY; render(); window.scrollTo(0, y); },
+  rsvf: d => { const p = top(); p.por = +d.v; const y = window.scrollY; render(); window.scrollTo(0, y); },
+  svme: d => svMeSheet(d.id), svxf: d => { S.svx.v = Math.max(0.3, r1(S.svx.v + +d.d)); refreshSheet(() => { $('#sheet .sheet-in').innerHTML = S.svx.draw(); }); }, svxok: () => svMeSave(S.svx.v), svxauto: () => svMeSave(null),
+  rshop: () => { const p = top(); const r = S.rmap[p.id]; const n = shopFromRecipe(r, p.por || realServ(r)); render(); toast(`${n} ingredienti in lista`, { label: 'Vedi', fn: () => { S.shopTab = 'lista'; setTab('spesa'); } }); },
   rplan: () => recPlanSheet(top().id),
   rpk: d => { S.rp[d.f] = d.v; refreshSheet(() => recPlanSheet(S.rp.id)); },
   rpok: () => { const rp = S.rp; planDay(rp.dk)[rp.m].push(mk('recipe', rp.id, rp.cook, { lock: true })); save.plan(); closeSheet(); toast(`Nel piano: ${dLabel(rp.dk).toLowerCase()}, ${MEAL_LABEL[rp.m].toLowerCase()}`, { label: 'Vedi', fn: () => { S.planWk = monday(rp.dk); setTab('piano'); } }); },
@@ -2959,7 +3427,7 @@ const A = {
   goal: d => goalSheet(d.d === 'def' ? 'def' : +d.d),
   goalreset: d => { delete S.settings.goals.days[d.d]; save.settings(); closeSheet(); render(); },
   fam: d => { const f = S.settings.family; if (d.w === 'partner') f.partner = Math.max(0, Math.min(1.5, r1((f.partner || 0) + +d.d))); else f.kids[+d.w] = Math.max(0.1, Math.min(1.5, r1(f.kids[+d.w] + +d.d))); save.settings(); render(); },
-  famkid: d => { const f = S.settings.family; f.kids = f.kids || []; if (+d.d > 0) f.kids.push(0.5); else f.kids.pop(); save.settings(); render(); },
+  famkid: d => { const f = S.settings.family; f.kids = f.kids || []; if (+d.d > 0) f.kids.push(0.4); else f.kids.pop(); save.settings(); const y = window.scrollY; render(); window.scrollTo(0, y); },
   hab: d => { const H = S.settings.habits; const a = H[d.f] = H[d.f] || []; const i = a.indexOf(d.id); if (i >= 0) a.splice(i, 1); else a.push(d.id); save.settings(); render(); },
   mealedit: d => { if (S.mmap[d.id]) push({ p: 'mealedit', draft: clone(S.mmap[d.id]) }); },
   mealnew: d => push({ p: 'mealedit', draft: blankMeal(d.m) }),
@@ -3036,6 +3504,8 @@ function syncMealField(el) {
 }
 document.addEventListener('input', e => {
   const el = e.target; if (syncMealField(el)) return;
+  if (el.id === 'cwin') { cwInput(el); return; }
+  if (el.id === 'gxw' || el.id === 'esw') { const o = el.id === 'gxw' ? S.gx : S.es; const v = parseFloat(String(el.value).replace(',', '.')); if (o && o.gpp && v > 0) { o.f = Math.round(v / o.gpp * 100) / 100; if (el.id === 'gxw') gxRedraw(); else { const d = $('#esdyn'); if (d) d.innerHTML = S.es.dyn(); } } return; }
   if (el.id === 'psq') { const pg = top(); if (pg && pg.d) { const v = parseFloat(el.value); pg.d.q = isNaN(v) ? null : v; const x = pg.d; const whole = x.each && v > 0 && Math.abs(v / x.each - Math.round(v / x.each)) < 0.05; if (x.pkgQ && v > 0 && !whole && v < (x.unitQ || x.pkgQ) * (x.packs || 1) * 0.97) { const c = $('#psop'); if (c) c.checked = true; } } return; }
   if (el.id === 'addq') { clearTimeout(inputT); inputT = setTimeout(() => { const p = top(); if (!p || p.p !== 'add') return; p.q = el.value; p.off = null; const r = $('#addres'); if (r) r.innerHTML = addResults(p); const tb = $('.twobtn'); if (tb) tb.hidden = !!el.value; }, 120); }
   else if (el.id === 'ricq') { clearTimeout(inputT); inputT = setTimeout(() => { S.ricQ = el.value; const r = $('#riclist'); if (r) r.innerHTML = ricList(S.recipes.filter(ricMatch).sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || a.title.localeCompare(b.title, 'it'))); }, 120); }
@@ -3046,6 +3516,7 @@ document.addEventListener('change', e => {
   if (el.id === 'fdn' && p) { const v = parseFloat(String(el.value).replace(',', '.')); if (v > 0) { p.n = v; render(); } }
   else if (el.id === 'fds' && p) { p.size = +el.value; render(); }
   else if (el.id === 'fdm' && p) p.m = el.value;
+  else if (el.id === 'fdpan' && p) p.pan = el.checked;
   else if (el.id === 'scanfile' && el.files[0]) scanPhoto(el.files[0]);
   else if (el.id === 'impfile' && el.files[0]) doImport(el.files[0]);
   else if (el.id === 'rkfile' && el.files[0]) { closeSheet(); importRecipeKeeper(el.files[0]); }
@@ -3055,6 +3526,8 @@ document.addEventListener('change', e => {
   else if (el.dataset.sch != null) { const sc = S.settings.schedule = S.settings.schedule || defaultSchedule(S.settings.habits); const d = el.dataset.sch; sc[d] = Object.assign(sc[d] || {}, { [el.dataset.m]: slotVal(el.value) }); save.settings(); render(); }
   else if (el.dataset.hab) { S.settings.habits[el.dataset.hab] = el.value || null; save.settings(); }
   else if (el.dataset.qd != null) { const q = S.settings.habits.quickDinners = S.settings.habits.quickDinners || {}; if (el.value) q[el.dataset.qd] = el.value; else delete q[el.dataset.qd]; save.settings(); }
+  else if (el.dataset.ref || el.dataset.famg != null) famChange(el);
+  else if (el.dataset.lm) { S.settings.logMode = el.value; save.settings(); }
   else if (el.id === 'gfplan') { const a = el.value.split(/[^\d]+/).filter(Boolean).map(Number).slice(0, 20); S.settings.gofun.plan = a; save.settings(); render(); }
   else if (el.id === 'gfstart') { S.settings.gofun.start = el.value ? monday(el.value) : null; save.settings(); render(); }
 });
@@ -3071,6 +3544,10 @@ function migrate() {
   let rc = false;
   for (const r of S.recipes) { const t = r.title.replace(/:\s*(la\s+)?ricett[ae]\b.*$/i, '').replace(/\s*\|\s*(Romagna a Tavola|Acad[èe]mia\.tv)\s*$/i, '').replace(/\s*\|\s*o vegetariano$/, ' (o vegetariano)').trim(); if (t !== r.title && t.length > 3) { r.title = t; rc = true; } }
   if (rc) { reindex(); save.recipes(); }
+  // dispensa: nomi che ora riconosco (es. "tortiglioni" scritti a mano) diventano il prodotto giusto
+  let pc = false; for (const x of S.pantry) if (!x.key && !x.fid && x.n) { const p = NUTRI.parse(x.n, 1); if (!p.key) continue; const sh = NUTRI.shelf(p.key); const d0 = NUTRI.shelf(''); x.key = p.key; x.a = sh.a || x.a; setVar(x, variantOf(p)); if (x.added && x.exp === addD(x.added, d0.d)) { x.exp = addD(x.added, sh.d); x.loc = sh.loc || x.loc; } pc = true; }
+  if (pc) save.pantry();
+  if (migratePortions()) { const t0 = today(); for (const dk in S.plan) if (dk >= t0) tuneDay(dk); save.plan(); S.pvNew = true; }
 }
 async function boot() {
   render();
@@ -3082,6 +3559,7 @@ async function boot() {
   if (!S.hasData) S.welcome = true;
   if (!Store.ok) setTimeout(() => toast('Questo browser non lascia salvare: i dati restano solo finché la pagina è aperta'), 800);
   S.ready = true; render();
+  if (S.pvNew) setTimeout(() => toast('Porzioni vere: 1 porzione ora è la tua (150 g di pasta). Le trovi in Impostazioni', { label: 'Vedi', fn: () => push({ p: 'settings' }) }), 900);
   // ricetta condivisa da un'altra app (Condividi → Cucina di casa)
   const sp = new URLSearchParams(location.search); const shared = sp.get('url') || ((sp.get('text') || '').match(/https?:\/\/\S+/) || [])[0];
   if (shared && !S.welcome) { try { history.replaceState(null, '', location.pathname); } catch (e) { } S.tab = 'ricette'; render(); importUrlUI(shared); }
@@ -3094,5 +3572,5 @@ async function boot() {
 }
 boot();
 
-window.__cdc = { version: APP_VERSION, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar };
+window.__cdc = { version: APP_VERSION, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar, realServ, portionCheck, ingredientEntries, logDish, cookPortions, famOf, ingProduct, recipeVals, needsFor, tuneDay, famRef, plateGrams, gPerPortion, findPlanItem, pantryPreview, foodTakeLine, consumePantry, setVar, scanVariant };
 })();
