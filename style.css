@@ -442,3 +442,43 @@ h1,h2,h3,h4{margin:0;font-weight:700;letter-spacing:-.01em}
 .boot.sm{min-height:140px}
 .offl{display:inline-block;margin-top:6px;color:var(--blue);font-weight:600;font-size:13.5px;text-decoration:none}
 .note .offl{display:block}
+.subl{display:block;width:100%;text-align:left;padding:0 12px 10px 50px;margin-top:-4px;color:var(--blue);font-weight:600;font-size:13px;border-bottom:1px solid var(--line)}
+.sl .subl:last-child{border-bottom:0}
+.si:has(+ .subl){border-bottom:0}
+/* pasti del piano non rispettati, abitudini, Open Food Facts */
+.dev{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:10px 14px;border-top:1px solid var(--line);background:var(--warn-bg);font-size:13.5px;border-radius:0 0 var(--r) var(--r)}
+.dev>span{flex:1 1 100%;color:var(--ink2)}
+.pit.missed .pn{color:var(--muted)}
+.pit.missed .pn small::after{content:" · non registrato";color:var(--warm)}
+.lrn{align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line);margin:0}
+.lrn small{color:var(--muted)}
+.offr{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px;align-items:center}
+.offr .offl{margin-top:0}
+.menu a.mbtn{color:var(--blue);text-decoration:none}
+.mi2 .qin{display:flex;align-items:center;gap:6px;color:var(--muted);flex:none;font-size:13px}
+.mi2 .qin input{width:76px;text-align:right;border:1.5px solid var(--line2);background:var(--card);border-radius:9px;padding:7px 8px;font-size:15px;color:var(--ink)}
+.lrow .ai{width:32px;height:32px;background:var(--blue2);color:var(--blueink)}
+.dvdays{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.dvd{border:1.5px solid var(--line2);border-radius:12px;padding:8px 10px;background:var(--card);text-align:left}
+.dvd b{display:block;font-size:13.5px}.dvd small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dvd.on{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.dvdays{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dvd{min-width:0;overflow:hidden}
+.lrow>.ai{flex:none}
+.step.left{justify-content:flex-start}
+.addline .ib{width:38px;height:38px}
+/* menu ⋯ del pasto e copia */
+.pop{position:absolute;z-index:45;min-width:230px;background:var(--card);border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.18),0 0 0 1px var(--line);padding:4px 0;overflow:hidden}
+.pop button{display:flex;align-items:center;gap:12px;width:100%;padding:13px 18px;font-size:15.5px;color:var(--ink)}
+.pop button svg{width:21px;height:21px;flex:none}
+.pop button:disabled{opacity:.35}
+.pop button.danger{color:var(--hi)}
+.pop button:active{background:var(--card2)}
+.pop hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.cpg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 4px}
+.cpg label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--ink2)}
+.cpg select,#cpdate{border:1.5px solid var(--line2);background:var(--card);border-radius:10px;padding:11px 10px;font-size:16px;font-weight:600;color:var(--ink);width:100%}
+#cpdate{margin:6px 0}
+.cpl>div{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.cpl small{display:block;color:var(--muted);font-size:12px}
+.cpl b{font-weight:600;font-variant-numeric:tabular-nums}
