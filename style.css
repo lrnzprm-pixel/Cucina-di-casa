@@ -525,3 +525,40 @@ details.doses .ingl{margin:4px 0 0}
 .panchk b{display:block;font-size:15px}.panchk small{display:block;color:var(--muted);font-size:13px;line-height:1.4;margin-top:2px}
 .pansec{margin:12px 0 4px}.pansec .sub{margin:8px 0 0;font-size:13px;line-height:1.4}
 .pansec .chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
+/* 1.7 · diario unico, scheda del piatto, promemoria */
+.dseg{margin:6px 0 4px}
+.wrap.piano>.dseg{margin-top:2px}
+.tag{flex:none;display:inline-flex;align-items:center;gap:3px;font-style:normal;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:20px;background:var(--rk2);color:var(--rk);white-space:nowrap}
+.tag svg{width:12px;height:12px}
+.tag.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.tag.lk{background:var(--blue2);color:var(--blueink)}
+h3 .tag,.sub .tag{vertical-align:1px;margin-left:4px}
+.dls{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:6px 0 8px}
+.dl{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border-bottom:1px solid var(--line)}
+.dl:last-child{border-bottom:0}
+.dln{flex:1;min-width:0}.dln b{display:block;font-weight:600;font-size:14.5px;overflow-wrap:anywhere}.dln small{display:block;color:var(--muted);font-size:12px;line-height:1.35}
+.dln:disabled{opacity:1}
+.dl .cwi.sm input{width:68px}
+.dl .cwi i{min-width:30px;font-size:12.5px}
+.dlx{width:30px;height:30px;border-radius:50%;color:var(--muted);font-size:20px;line-height:1;text-align:center;flex:none}
+.dlx:active{background:var(--card2);color:var(--hi)}
+.dlq{flex:none;font-weight:600;font-size:14px;color:var(--ink2)}
+.dlh{padding:10px 12px 4px;font-weight:700;font-size:13px;color:var(--ink2);border-bottom:1px solid var(--line);background:var(--card2)}
+.seg.dmode{margin:6px 0 0}
+.btn.full{width:100%}
+.btn.okb{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.pw.addlo{display:block;width:100%;color:var(--blueink)}
+.pw.addlo b{color:var(--blueink)}
+.pw.tm{grid-template-columns:minmax(0,1fr) auto}
+.pwn .lnk{font-size:12.5px}
+.gennote{display:flex;align-items:center;gap:12px;background:var(--blue2)}
+.gennote span{flex:1}.gennote b{display:block}.gennote small{color:var(--ink2);font-size:13px}
+button.pdh{width:100%;text-align:left}
+.pment{display:block;width:100%;padding:8px 14px 2px;color:var(--blueink);font-size:13px;font-weight:600}
+.rmd{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:10px 0}
+.rmi{padding:10px 12px;border-bottom:1px solid var(--line)}
+.rmi:last-child{border-bottom:0}
+.rmi>span b{display:block;font-size:15px}.rmi>span small{color:var(--muted);font-size:12.5px}
+.rmb{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chips.mvd{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.chips.mvd::-webkit-scrollbar{display:none}
