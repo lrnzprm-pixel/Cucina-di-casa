@@ -1,4 +1,4 @@
-/* Cucina di casa 1.8.2 */
+/* Cucina di casa 1.9.1 */
 (function () {
 'use strict';
 /* Cucina di casa: lettura degli ingredienti (quantità, nome, reparto) e stima di kcal e macro.
@@ -1075,22 +1075,30 @@ function blankFood(code) { return { id: 'u' + uid(), n: '', b: '', u: 'g', ul: '
 /* ===== Piano settimanale: proposta automatica dalle tue ricette, sempre modificabile ===== */
 const PROT_TARGET = { pesce: 3, legumi: 3, 'carne bianca': 2, 'carne rossa': 1, uova: 1, formaggi: 1, vegetale: 1 };
 const PROT_LABEL = { pesce: 'pesce', legumi: 'legumi', 'carne bianca': 'carne bianca', 'carne rossa': 'carne rossa', uova: 'uova', formaggi: 'formaggi', vegetale: 'verdure' };
-const SLOT_OPTS = [['0', 'Fuori / asporto'], ['15', '15 min'], ['30', '30 min'], ['45', '45 min'], ['60', '1 ora'], ['90', '1 ora e ½'], ['120', '2 ore'], ['180', 'Con calma']];
-const slotVal = v => v === 'avanzo' ? 15 : +v;
+const SLOT_OPTS = [['0', 'Fuori / asporto'], ['avanzo', 'Avanzo della cena prima'], ['15', '15 min'], ['30', '30 min'], ['45', '45 min'], ['60', '1 ora'], ['90', '1 ora e ½'], ['120', '2 ore'], ['180', 'Con calma']];
+const slotVal = v => v === 'avanzo' ? 'avanzo' : +v;
 function slotLabel(v) { const o = SLOT_OPTS.find(x => x[0] === String(v)); return o ? o[1] : ''; }
 function season(k) { const m = k2d(k).getMonth(); return m === 11 || m <= 1 ? 'Inverno' : m <= 4 ? 'Primavera' : m <= 7 ? 'Estate' : 'Autunno'; }
 const SEASON_RX = { Estate: /estiv|d'estate|summer/i, Inverno: /invernal|d'inverno/i };
+/* stagioni della ricetta: solo le collezioni che sono stagioni (le altre, come "Ricette Felici" o "Preferiti", non contano)
+   più la riga "Stagione: …" nelle note (ricette importate da Ricette Felici) */
+const SEASON_NAMES = ['Primavera', 'Estate', 'Autunno', 'Inverno', "Tutto l'anno"];
+function seasonsOf(r) {
+  const o = (r.colls || []).filter(c => SEASON_NAMES.includes(c));
+  for (const n of [].concat(r.notes || [])) { const m = String(n).match(/Stagione:\s*([^\n.]+)/i); if (m) for (const x of m[1].split(/[,\/–-]| e /)) { const t = x.trim().toLowerCase(); const k = SEASON_NAMES.find(z => z.toLowerCase() === t); if (k && !o.includes(k)) o.push(k); } }
+  return o;
+}
 function seasonOk(r, s) {
   for (const [k, rx] of Object.entries(SEASON_RX)) if (k !== s && rx.test(r.title)) return false; // "Panzanella estiva" non a dicembre
-  const c = r.colls || []; return !c.length || c.includes(s) || c.includes("Tutto l'anno");
+  const c = seasonsOf(r); return !c.length || c.includes(s) || c.includes("Tutto l'anno");
 }
 function isMain(r) { return (r.courses || []).some(c => c === 'Primo' || c === 'Secondo' || c === 'Piatto unico'); }
-function mainPool(wk) { const s = season(wk); return S.recipes.filter(r => r.nut && r.nut.rel !== 'Bassa' && r.nut.k >= 250 && r.nut.k <= 1000 && isMain(r) && !r.takeaway && !(r.courses || []).includes('Dolce') && seasonOk(r, s) && !r.noPlan); }
-function sidePool(wk) { const s = season(wk); return S.recipes.filter(r => (r.courses || []).includes('Contorno') && !r.takeaway && r.nut && r.nut.k <= 260 && (r.veg || 0) >= 80 && seasonOk(r, s) && !r.noPlan); }
+function mainPool(wk) { const s = season(wk); return S.recipes.filter(r => r.nut && r.nut.rel !== 'Bassa' && r.nut.k >= 250 && r.nut.k <= 1000 && isMain(r) && !r.takeaway && !(r.courses || []).includes('Dolce') && seasonHardOk(r, wk) && !r.noPlan); }
+function sidePool(wk) { const s = season(wk); return S.recipes.filter(r => (r.courses || []).includes('Contorno') && !r.takeaway && r.nut && r.nut.k <= 260 && (r.veg || 0) >= 80 && seasonHardOk(r, wk) && !r.noPlan); }
 function takeawayPool() { return S.recipes.filter(r => r.takeaway && r.nut && !r.noPlan).map(r => ({ t: 'recipe', id: r.id })).concat(S.meals.filter(m => m.out && m.ml !== 'colazione').map(m => ({ t: 'meal', id: m.id }))); }
 function pantryKeys() { const o = {}; for (const p of S.pantry) if (!p.base) { const d = p.exp ? dayDiff(today(), p.exp) : 99; if (o[p.key] == null || d < o[p.key]) o[p.key] = d; } return o; }
 /* tempo per cucinare della settimana: quello scelto prima di generare, altrimenti quello delle impostazioni */
-function weekSched(wk) { const base = clone(S.settings.schedule || defaultSchedule(S.settings.habits)); const w = S.weeks[wk]; if (w && w.sched) for (const d in w.sched) base[d] = Object.assign(base[d] || {}, w.sched[d]); for (const d in base) for (const m in base[d]) if (base[d][m] === 'avanzo') base[d][m] = 15; return base; }
+function weekSched(wk) { const base = clone(S.settings.schedule || defaultSchedule(S.settings.habits)); const w = S.weeks[wk]; if (w && w.sched) for (const d in w.sched) base[d] = Object.assign(base[d] || {}, w.sched[d]); return base; }
 /* quante settimane fa hai cucinato o pianificato ogni ricetta (ultime 6) */
 function recentMap(wk) {
   const o = {}; const note = (id, w) => { if (o[id] == null || w < o[id]) o[id] = w; };
@@ -1107,9 +1115,11 @@ function statMap(kind, days = 120) { const o = {}; const lim = addD(today(), -da
 
 function scoreRecipe(r, ctx) {
   if (ctx.used.has(r.id)) return -999;
-  let s = Math.random() * 1.2;
-  if (ctx.wk) s -= seasonPenalty(r, monthOf(addD(ctx.wk, ctx.wd || 0))); // fuori stagione da protagonista: più di rado, mai escluso
-  if (r.origin === 'core') s += 1.5; if (r.fav) s += 1;
+  let s = Math.random() * 2.2; // più varietà tra una generazione e l'altra
+  if (ctx.wk) { const dk = addD(ctx.wk, ctx.wd || 0); s -= seasonPenalty(r, monthOf(dk)) + seasonSoft(r, dk); } // fuori stagione: più di rado (escluso solo se è il piatto)
+  s += balanceScore(r, ctx); // proteine e grassi del pasto, piramide, regola 80/20
+  if (r.origin === 'core') s += 0.6; if (r.fav) s += 1;
+  if (ctx.ever && !ctx.ever.has(r.id)) s += 0.5; // mai cucinata né pianificata: un po' di spazio alle ricette nuove
   const c = ctx.counts[r.prot] || 0, tg = PROT_TARGET[r.prot] ?? 1;
   s += c < tg ? 2.2 * (tg - c) / tg : -1.6 * (c - tg + 1);
   // tempo a disposizione per quel pasto
@@ -1120,7 +1130,6 @@ function scoreRecipe(r, ctx) {
   if (r.ante && av < 90) s -= 2.5;
   // ingredienti in dispensa e freschi in comune nei giorni vicini
   for (const k of r.per || []) { if (ctx.pantry[k] != null) s += ctx.pantry[k] <= 4 ? 2.5 : 0.8; s += perScore(ctx, k); }
-  const pd = r.nut ? r.nut.P / r.nut.k * 100 : 0; s += pd >= 7 ? 1.2 : pd >= 5 ? 0.5 : pd < 3.5 ? -1 : 0;
   if (r.nut && r.nut.rel === 'Media') s -= 0.3;
   const kp = recipeVals(r, 1).k, kb = ctx.kb || 750; if (kp > kb * 1.3) s -= Math.min(2.5, (kp / kb - 1.3) * 4); // la tua porzione sfora molto il pasto
   // porzioni della settimana: frena i gruppi da limitare (carne rossa, salumi, uova, formaggi, carne bianca) oltre il consigliato
@@ -1149,7 +1158,9 @@ function addPer(ctx, r, wd) { for (const k of r.per || []) { const a = ctx.weekP
 function perScore(ctx, k) { const a = ctx.weekPer.get(k); if (!a) return 0; const d = Math.max(1, NUTRI.shelf(k).d); return a.some(x => Math.abs(x - (ctx.wd || 0)) <= d) ? 0.9 : -0.7; }
 const mk = (t, ref, cook, extra = {}) => Object.assign({ id: 'p' + uid(), t, ref, f: 1, cook, lock: false, done: false }, extra);
 const gmk = (t, ref, cook, extra = {}) => mk(t, ref, cook, Object.assign({ auto: true }, extra));
-function planCtx0(wk) { return { wk, used: new Set(), counts: {}, pantry: pantryKeys(), weekPer: new Map(), recent: recentMap(wk), rej: statMap('rej'), picks: statMap('pick'), skips: statMap('skip'), lastSides: [], sideCount: {}, usedOut: new Set(), grp: {}, stock: stockByVar('g'), openedV: new Set(S.pantry.filter(x => x.opened && x.loc !== 'freezer').map(x => (entryVar(x) || {}).v).filter(Boolean)), kb: goalFor(wk).k * 0.38 }; }
+/* ricette mai pianificate né registrate (per dare spazio alle nuove) */
+function everSet() { const o = new Set(); for (const dk in S.plan) for (const [m] of MEALS) for (const it of S.plan[dk][m] || []) if (it.t === 'recipe' && !it.skip) o.add(it.ref); for (const dk in S.days) for (const [m] of MEALS) for (const e of (S.days[dk] || {})[m] || []) { if (e.kind === 'recipe') o.add(e.ref); else if (e.grp && e.grp.t === 'recipe') o.add(e.grp.ref); } return o; }
+function planCtx0(wk) { return { wk, ever: everSet(), used: new Set(), counts: {}, pantry: pantryKeys(), weekPer: new Map(), recent: recentMap(wk), rej: statMap('rej'), picks: statMap('pick'), skips: statMap('skip'), lastSides: [], sideCount: {}, usedOut: new Set(), grp: {}, stock: stockByVar('g'), openedV: new Set(S.pantry.filter(x => x.opened && x.loc !== 'freezer').map(x => (entryVar(x) || {}).v).filter(Boolean)), kb: goalFor(wk).k * 0.38 }; }
 /* pasto fuori o take away: il piatto fisso di quel giorno, altrimenti uno dei tuoi take away a rotazione */
 function fuoriItem(ctx, meal, jsd) {
   const H = S.settings.habits || {}; const fx = meal === 'cena' ? (H.quickDinners || {})[jsd] : null;
@@ -1159,8 +1170,12 @@ function fuoriItem(ctx, meal, jsd) {
   return gmk('quick', null, 'fuori', { n: meal === 'cena' ? 'Cena fuori' : 'Pranzo fuori', v: { k: 800, P: 35, C: 90, F: 30, fi: 0, su: 0, na: 0 } });
 }
 
+/* avanzo: il piatto principale della cena del giorno prima, se si cucina a casa */
+function leftoverSrc(dk) { const d = S.plan[dk]; return d ? (d.cena || []).find(x => x.t === 'recipe' && !x.side && !x.skip && (x.cook === 'tutti' || x.cook === 'me') && S.rmap[x.ref]) : null; }
+/* grassi: conta la settimana, non il singolo giorno: uno sgarro si recupera nei giorni dopo */
+function fatBudget(wk, i) { let F = 0; for (let j = 0; j <= i; j++) F += dayTotals(addD(wk, j)).F; return macroGoal().fMax * (i + 1) - F; }
 /* Genera la settimana per i pasti scelti: riempie solo i pasti vuoti; "rifai" cambia anche i piatti proposti che non hai toccato.
-   Niente avanzi automatici: l'avanzo lo aggiungi tu dalla scheda del piatto. I giorni passati non si toccano. */
+   Avanzo solo dove l'hai chiesto (pranzo = "Avanzo della cena prima"): la cena della sera prima si cucina con una porzione in più. I giorni passati non si toccano. */
 const replaceable = (it, dk) => !!it.auto && !it.lock && !it.done && !it.cooked && !it.ing && !it.skip && !it.pan && dk >= today();
 function weekHasAuto(wk) { for (let i = 0; i < 7; i++) { const dk = addD(wk, i); const d = S.plan[dk]; if (d) for (const [m] of MEALS) if ((d[m] || []).some(it => replaceable(it, dk))) return true; } return false; }
 function generateWeek(wk, opt = {}) {
@@ -1168,6 +1183,8 @@ function generateWeek(wk, opt = {}) {
   const H = S.settings.habits || {}; const sch = weekSched(wk); const pool = mainPool(wk); const sides = sidePool(wk); const t0 = today();
   if (!pool.length && (meals.has('pranzo') || meals.has('cena'))) { toast('Servono ricette con i valori nutrizionali per proporre un piano.'); return null; }
   const ctx = planCtx0(wk); const before = new Set(); const removed = [];
+  const full = ['colazione', 'snack', 'pranzo', 'cena'].every(m => meals.has(m)); ctx.mode = full ? 'full' : 'mains'; // tutti i pasti: bilancio il giorno; solo pranzi/cene: pasti equilibrati da soli
+  ctx.sfzMax = full ? Math.round(0.2 * 14) : 0; let sweets = 0; const sweetDays = [2, 5];
   for (let i = 0; i < 7; i++) {
     const dk = addD(wk, i); const d = planDay(dk);
     for (const [m] of MEALS) {
@@ -1177,7 +1194,7 @@ function generateWeek(wk, opt = {}) {
     }
     for (const [m] of MEALS) for (const it of d[m]) if (it.t !== 'meal' && (isActive(it) || it.done)) itemGroups(it, ctx.grp);
   }
-  const choose = (avail, mult = 1, por) => { ctx.avail = avail; ctx.mult = mult; ctx.por = por; const r = pick(pool, ctx); if (!r) return null; ctx.used.add(r.id); ctx.counts[r.prot] = (ctx.counts[r.prot] || 0) + 1; addPer(ctx, r, ctx.wd); addGroups(ctx.grp, recipeGroups(r), mult); return r; };
+  const choose = (avail, mult = 1, por) => { ctx.avail = avail; ctx.mult = mult; ctx.por = por; const r = pick(pool, ctx); if (!r) return null; ctx.used.add(r.id); ctx.counts[r.prot] = (ctx.counts[r.prot] || 0) + 1; addPer(ctx, r, ctx.wd); addGroups(ctx.grp, recipeGroups(r), mult); notePick(ctx, r); return r; };
   const withSide = (d, m, r) => { const sd = chooseSide(r, ctx, sides); if (sd) d[m].push(gmk('recipe', sd.id, 'tutti', { side: true })); };
   for (let i = 0; i < 7; i++) {
     const dk = addD(wk, i); if (dk < t0) continue;
@@ -1185,23 +1202,29 @@ function generateWeek(wk, opt = {}) {
     const sl = sch[jsd] || {}; const wkend = jsd === 0 || jsd === 6; const has = m => d[m].some(isActive);
     // colazione e spuntini dalle tue abitudini
     if (meals.has('colazione') && !has('colazione')) { const b = jsd === 0 && H.sundayBreakfast ? H.sundayBreakfast : (H.breakfasts || [])[i % Math.max(1, (H.breakfasts || []).length)]; if (b && S.mmap[b]) d.colazione.push(gmk('meal', b, S.mmap[b].out ? 'fuori' : 'me')); }
-    if (meals.has('snack') && !has('snack')) { const sn = (H.snacks || [])[i % Math.max(1, (H.snacks || []).length)]; if (sn && S.mmap[sn]) d.snack.push(gmk('meal', sn, 'me')); }
+    if (meals.has('snack') && !has('snack')) {
+      const sw = full && sweets < 2 && sweetDays.includes(i) ? pickSweet(ctx) : null; // un dolce come spuntino, 1–2 a settimana
+      if (sw) { d.snack.push(gmk('recipe', sw.id, 'tutti')); sweets++; }
+      else { const sn = (H.snacks || [])[i % Math.max(1, (H.snacks || []).length)]; if (sn && S.mmap[sn]) d.snack.push(gmk('meal', sn, 'me')); }
+    }
     // pranzo: fuori, oppure si cucina col tempo che hai (per tutti nel fine settimana, solo per te negli altri giorni)
     if (meals.has('pranzo') && !has('pranzo')) {
       const sp = sl.pranzo === 'avanzo' ? 15 : +sl.pranzo;
-      if (sp === 0) d.pranzo.push(fuoriItem(ctx, 'pranzo', jsd));
-      else { const r = choose(sp || 30, 1, wkend ? undefined : 1); if (r) { d.pranzo.push(gmk('recipe', r.id, wkend ? 'tutti' : 'me')); if (wkend) withSide(d, 'pranzo', r); } }
+      const src = sl.pranzo === 'avanzo' ? leftoverSrc(addD(dk, -1)) : null;
+      if (src) d.pranzo.push(gmk('recipe', src.ref, 'avanzo', { src: src.id })); // la cena di ieri: una porzione in più da cucinare, già nella spesa
+      else if (sp === 0) d.pranzo.push(fuoriItem(ctx, 'pranzo', jsd));
+      else { ctx.pBoost = full ? proteinBoost(dk, meals.has('cena') ? 2 : 1) : 1; ctx.fLeft = full ? fatBudget(wk, i) * 0.5 : null; ctx.leftNext = false; const r = choose(sp || 30, 1, wkend ? undefined : 1); if (r) { d.pranzo.push(gmk('recipe', r.id, wkend ? 'tutti' : 'me')); if (wkend) withSide(d, 'pranzo', r); } }
     }
     // cena: fuori o take away, oppure si cucina per tutti
     if (meals.has('cena') && !has('cena')) {
       if (+sl.cena === 0) d.cena.push(fuoriItem(ctx, 'cena', jsd));
-      else { const r = choose(+sl.cena || 45, 1); if (r) { d.cena.push(gmk('recipe', r.id, 'tutti')); withSide(d, 'cena', r); } }
+      else { ctx.pBoost = full ? proteinBoost(dk, 1) : 1; ctx.fLeft = full ? fatBudget(wk, i) - 4 : null; ctx.leftNext = meals.has('pranzo') && (sch[k2d(addD(dk, 1)).getDay()] || {}).pranzo === 'avanzo'; const r = choose(+sl.cena || 45, 1); if (r) { d.cena.push(gmk('recipe', r.id, 'tutti')); withSide(d, 'cena', r); } }
     }
   }
   // Go&fun secondo il piano di riduzione
   const gf = H.gofun && S.mmap[H.gofun] ? H.gofun : null; const lim = gofunLimit(wk);
   if (meals.has('snack') && gf && lim) { const days = [0, 2, 4, 1, 3, 5, 6].slice(0, lim); for (const i of days) { const dk = addD(wk, i); if (dk < t0) continue; const d = planDay(dk); if (!d.snack.some(x => x.ref === gf && isActive(x))) d.snack.push(gmk('meal', gf, 'me')); } }
-  if (meals.has('pranzo') || meals.has('cena')) for (let i = 0; i < 7; i++) { const dk = addD(wk, i); if (dk >= t0) tuneDay(dk, meals.has('snack')); }
+  if (meals.has('pranzo') || meals.has('cena')) for (let i = 0; i < 7; i++) { const dk = addD(wk, i); if (dk >= t0) { if (full) tuneDay(dk, true); else tuneMains(dk); } }
   S.weeks[wk] = Object.assign(S.weeks[wk] || {}, { gen: today(), sched: sch }); save.weeks();
   save.plan();
   const added = []; for (let i = 0; i < 7; i++) { const d = S.plan[addD(wk, i)]; if (d) for (const [m] of MEALS) for (const it of d[m] || []) if (!before.has(it.id)) added.push(it.id); }
@@ -1254,10 +1277,10 @@ function viewPiano() {
   if (!has) {
     return h + `<div class="card emptyc"><h2>Nessun piatto in questa settimana</h2><p class="sub">Scegli quali pasti vuoi (colazione, spuntino, pranzo, cena) e quanto tempo hai per cucinare: ti propongo i piatti dalle tue ricette e abitudini, vicini ai tuoi obiettivi. Finiscono subito nel diario di ogni giorno.</p><div class="row2"><button class="btn" data-a="gen">Genera la settimana</button>${S.plan[addD(wk, -7)] ? '<button class="btn ghost" data-a="copyprev">Copia la settimana prima</button>' : ''}</div></div></div>`;
   }
-  let K = 0, KG = 0, P = 0, mins = 0, out = 0;
-  for (let i = 0; i < 7; i++) { const dk = addD(wk, i); const t = dayTotals(dk); K += t.k; P += t.P; KG += goalFor(dk).k; for (const [m] of MEALS) for (const it of activeItems(dk, m)) { if (it.cook === 'fuori' && m !== 'colazione') out++; if (isCookable(it)) { const r = S.rmap[it.ref]; if (r) mins += Math.min(r.min || 0, 120); } } }
+  let K = 0, KG = 0, P = 0, F = 0, mins = 0, out = 0;
+  for (let i = 0; i < 7; i++) { const dk = addD(wk, i); const t = dayTotals(dk); K += t.k; P += t.P; F += t.F; KG += goalFor(dk).k; for (const [m] of MEALS) for (const it of activeItems(dk, m)) { if (it.cook === 'fuori' && m !== 'colazione') out++; if (isCookable(it)) { const r = S.rmap[it.ref]; if (r) mins += Math.min(r.min || 0, 120); } } }
   const wp = weekPortions(wk); const pp = {}; addGroups(pp, wp.reg); addGroups(pp, wp.plan);
-  h += `<div class="card psum"><div class="kp"><div><b>${fmt(K)}</b><span>cal nella settimana su ${fmt(KG)}</span></div><div><b>${fmt(P / 7)} g</b><span>proteine al giorno</span></div><div><b>${Math.round(mins / 60 * 10) / 10} h</b><span>ai fornelli${out ? ` · ${out} fuori` : ''}</span></div></div>${bar(K, KG, K > KG * 1.03 ? 'over' : 'blue')}
+  h += `<div class="card psum"><div class="kp"><div><b>${fmt(K)}</b><span>cal nella settimana su ${fmt(KG)}</span></div><div><b class="${P / 7 >= macroGoal().pMin && P / 7 <= macroGoal().pMax ? 'ok' : 'hi'}">${fmt(P / 7)} g</b><span>proteine al giorno (${macroGoal().pMin}–${macroGoal().pMax})</span></div><div><b class="${F / 7 <= macroGoal().fMax ? 'ok' : 'hi'}">${fmt(F / 7)} g</b><span>grassi al giorno (max ${macroGoal().fMax})</span></div><div><b>${Math.round(mins / 60 * 10) / 10} h</b><span>ai fornelli${out ? ` · ${out} fuori` : ''}</span></div></div>${bar(K, KG, K > KG * 1.03 ? 'over' : 'blue')}
     <button class="porzc" data-a="porzsheet" aria-label="Porzioni della settimana">${portionChips(pp)}</button></div>`;
   for (let i = 0; i < 7; i++) {
     const dk = addD(wk, i), t = dayTotals(dk), g = goalFor(dk), d = planDay(dk);
@@ -1306,12 +1329,12 @@ function planMoveSheet(copy) {
 const GEN_MEALS = [['colazione', 'Colazione'], ['snack', 'Spuntino'], ['pranzo', 'Pranzo'], ['cena', 'Cena']];
 function genSheet() {
   const wk = S.planWk; if (!S.gs || S.gs.wk !== wk) S.gs = { wk, sched: weekSched(wk), meals: new Set(S.settings.genMeals || GEN_MEALS.map(x => x[0])) };
-  const opts = v => SLOT_OPTS.map(([k, l]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${l}</option>`).join('');
+  const opts = (v, m) => SLOT_OPTS.filter(o => m === 'pranzo' || o[0] !== 'avanzo').map(([k, l]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${l}</option>`).join('');
   const auto = weekHasAuto(wk);
   sheet(`<h3>Genera la settimana ${esc(wkLabel(wk))}</h3><p class="sub">Riempio solo i pasti vuoti: quello che hai messo o cambiato tu resta. I piatti finiscono subito nel diario di ogni giorno e potrai annullare tutto.</p>
   <div class="lab">Pasti da proporre</div><div class="chips">${GEN_MEALS.map(([m, l]) => `<button class="chip${S.gs.meals.has(m) ? ' on' : ''}" data-a="gsm" data-m="${m}">${l}</button>`).join('')}</div>
   <div class="lab">Tempo per cucinare</div>
-  <div class="gsg"><span></span><b>Pranzo</b><b>Cena</b>${[0, 1, 2, 3, 4, 5, 6].map(i => { const dk = addD(wk, i); const jsd = k2d(dk).getDay(); const v = S.gs.sched[jsd] || {}; return `<span class="gsd">${esc(GG[jsd])} ${k2d(dk).getDate()}</span><select data-gs="${jsd}" data-m="pranzo" aria-label="${GGL[jsd]} pranzo">${opts(v.pranzo)}</select><select data-gs="${jsd}" data-m="cena" aria-label="${GGL[jsd]} cena">${opts(v.cena)}</select>`; }).join('')}</div>
+  <div class="gsg"><span></span><b>Pranzo</b><b>Cena</b>${[0, 1, 2, 3, 4, 5, 6].map(i => { const dk = addD(wk, i); const jsd = k2d(dk).getDay(); const v = S.gs.sched[jsd] || {}; return `<span class="gsd">${esc(GG[jsd])} ${k2d(dk).getDate()}</span><select data-gs="${jsd}" data-m="pranzo" aria-label="${GGL[jsd]} pranzo">${opts(v.pranzo, 'pranzo')}</select><select data-gs="${jsd}" data-m="cena" aria-label="${GGL[jsd]} cena">${opts(v.cena)}</select>`; }).join('')}</div>
   <label class="chk"><input type="checkbox" id="gsdef"> Usa questi tempi anche per le prossime settimane</label>
   ${auto ? '<label class="chk"><input type="checkbox" id="gsre" checked> Cambia anche i piatti proposti prima che non hai toccato</label>' : ''}
   <div class="row2"><button class="btn" data-a="gok">Genera</button></div>`);
@@ -1323,7 +1346,7 @@ function ricMatch(r) {
   const q = norm(S.ricQ); if (q && !q.split(/\s+/).every(w => norm(r.title + ' ' + (r.cats || []).join(' ') + ' ' + (r.ingr || []).join(' ')).includes(w))) return false;
   for (const f of S.ricF) {
     if (f === 'fav' && !r.fav) return false;
-    if (f === 'inv' && (!seasonOk(r, season(today())) || recipeOffShare(r, monthOf(today())) >= 0.25)) return false;
+    if (f === 'inv' && (!seasonHardOk(r, today()) || seasonSoft(r, today()) > 0 || recipeOffShare(r, monthOf(today())) >= 0.25)) return false;
     if (f === 'vel' && !(r.min <= 30)) return false;
     if (f === 'pro' && !(r.nut && r.nut.P / r.nut.k * 100 >= 6)) return false;
     if (f.startsWith('c:') && !(r.courses || []).includes(f.slice(2))) return false;
@@ -1353,8 +1376,8 @@ function viewRecipe(p) {
   const rs = realServ(r); if (p.por == null) p.por = rs; const scale = p.por / rs; const src = r.img ? imgSrc(r.img) : ''; const famP = 1 + famSum(famOf(null)); const note = isMainDish(r) ? portionNote(r) : '';
   let h = `<div class="rhero${src ? '' : ' noimg'}">${src ? `<img src="${src}" alt="">` : ''}<div class="rshade"></div>
     <div class="rtop"><button class="ib round" data-a="back" aria-label="Indietro">${IC.back}</button><span class="sp"></span><button class="pillb" data-a="sharerec">${IC.share} Condividi</button><button class="pillb" data-a="editrec" data-id="${esc(r.id)}">Modifica</button></div>
-    <div class="rcap"><h1>${esc(r.title)}</h1><p>${esc((r.courses || []).join(', '))}${r.cats && r.cats.length ? ' • ' + esc(r.cats.join(', ')) : ''}</p>${r.colls && r.colls.length ? `<p>${esc(r.colls.includes("Tutto l'anno") ? "Tutto l'anno" : r.colls.join(', '))}</p>` : ''}</div></div>
-  <div class="wrap rdet"><div class="kv">
+    <div class="rcap"><h1>${esc(r.title)}</h1><p>${esc((r.courses || []).join(', '))}${r.cats && r.cats.length ? ' • ' + esc(r.cats.join(', ')) : ''}</p></div></div>
+  <div class="wrap rdet">${seasonLine(r)}<div class="kv">
     ${r.takeaway ? `<span>Di solito</span><span>fuori o take away</span>` : ''}${r.source ? `<span>Origine</span><a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(r.source.replace(/^https?:\/\/(www\.)?/, ''))}</a>` : ''}
     <span>Porzioni</span><span class="pstep"><button data-a="rsv" data-d="-1" aria-label="Meno">−</button><b>${fmt(p.por, 1)}</b><button data-a="rsv" data-d="1" aria-label="Più">+</button>${Math.abs(p.por - rs) > 0.01 ? `<button class="lnk" data-a="rsv0">come la ricetta: ${fmt(rs, 1)}</button>` : ''}</span>
     ${r.prep ? `<span>Tempo di prep.</span><span>${r.prep} min</span>` : ''}${r.cook ? `<span>Tempo di cottura</span><span>${r.cook} min</span>` : ''}${!r.prep && !r.cook ? `<span>Tempo</span><span>circa ${r.min} min</span>` : ''}${r.ante ? `<span>Attenzione</span><span>va iniziata il giorno prima</span>` : ''}
@@ -1388,6 +1411,7 @@ function viewRecEdit(p) {
   <label class="full">Titolo<input name="title" value="${esc(r.title)}" required></label>
   <div class="full"><div class="lab">Portate</div><div class="chips">${COURSES.map(c => `<button type="button" class="chip${r.courses.includes(c) ? ' on' : ''}" data-a="rc" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
   <div class="full"><div class="lab">Categorie</div><div class="chips">${cats.map(c => `<button type="button" class="chip sm${(r.cats || []).includes(c) ? ' on' : ''}" data-a="rcat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
+  <div class="full"><div class="lab">Stagione</div><div class="chips">${SEASON_NAMES.map(c => `<button type="button" class="chip sm${manualSeasons(r).includes(c) ? ' on' : ''}" data-a="rseas" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div><p class="sub">${manualSeasons(r).length ? 'Scelta a mano: il piano la propone solo in queste stagioni.' : 'Nessuna scelta: calcolata dagli ingredienti (' + esc(calcSeasons(r).join(', ') || 'nessuna') + ').'} </p></div>
   <label>Porzioni<input name="servings" type="number" inputmode="numeric" min="1" value="${r.servings || 4}"></label><label>Origine (link)<input name="source" type="url" value="${esc(r.source || '')}"></label>
   <label>Tempo di preparazione (min)<input name="prep" type="number" inputmode="numeric" value="${r.prep || ''}"></label><label>Tempo di cottura (min)<input name="cook" type="number" inputmode="numeric" value="${r.cook || ''}"></label>
   <label class="full">Ingredienti, uno per riga<textarea name="ingr" rows="9" placeholder="600 g di patate&#10;2 tuorli sodi&#10;olio extravergine q.b.">${esc((r.ingr || []).join('\n'))}</textarea></label>
@@ -1472,7 +1496,7 @@ async function importRecipeKeeper(file) {
       r.fav = meta('recipeIsFavourite')[0] === 'True';
       if (okKc) { r.nut = nutOf(); r.nutAuto = false; }
       const im = el.querySelector('img.recipe-photo'); if (im) { const zf = zip.file(im.getAttribute('src')); if (zf) { try { const blob = await zf.async('blob'); const name = id + '.jpg'; await putImg(name, await resizeImage(blob)); r.img = name; } catch (e) { } } }
-      prepRecipe(r); S.recipes.push(r); n++;
+      prepRecipe(r); if (!r.cats || !r.cats.length) { r.cats = autoCats(r); r.catsAuto = 1; } S.recipes.push(r); n++;
     }
     reindex(); save.recipes(); render();
     toast(`${n} ricette importate${skipped ? `, ${skipped} già presenti` : ''}${updated ? `, valori aggiornati per ${updated}` : ''}`);
@@ -3998,7 +4022,7 @@ const OFF_CACHE = new Map();
 /* peso sconosciuto ("branzino 2 medi"): conto 100 g */
 function recipeOffShare(r, m) {
   const ck = r.id + '|' + m + '|' + (r.ingr || []).length; if (OFF_CACHE.has(ck)) return OFF_CACHE.get(ck);
-  let tot = 0, off = 0; for (const L of recipeLines(r)) { if (L.hdr) continue; if (L.key === 'Acqua' || L.qb || L.opt) continue; const g = lineG(L) || (L.q != null ? 100 : 0); if (!(g > 0)) continue; tot += g; if (offSeason(L, m)) off += g; }
+  let tot = 0, off = 0; for (const L of recipeLines(r)) { if (L.hdr) continue; if (L.key === 'Acqua' || L.qb || L.opt) continue; const g = lineG(L) || (L.q != null || /\d/.test(L.t || '') ? 100 : 0); if (!(g > 0)) continue; tot += g; if (offSeason(L, m)) off += g; }
   const v = tot ? off / tot : 0; OFF_CACHE.set(ck, v); return v;
 }
 function seasonPenalty(r, m) { const sh = recipeOffShare(r, m); return sh >= 0.25 ? 0.8 : sh >= 0.1 ? 0.35 : 0; }
@@ -4022,6 +4046,113 @@ function dishSwap(j) {
 }
 function dishUnswap(i) { const c = planCtx(); if (!c.it || c.it.cooked) return; const ing = dishMat(c.it); const L = ing[+i]; if (!L || !L.orig) return; ing[+i] = L.orig; dishAfterEdit(c.it); reDish(); }
 function dishKeep() { const c = planCtx(); const sc = S.seasCtx; if (!c.it || !sc) return; const L = dishMat(c.it)[sc.i]; if (L) L.keep = 1; save.plan(); planItemSheet(c.dk, c.m, c.id); }
+
+/* ===== 1.9 · Piano equilibrato: piramide come priorità, proteine e grassi del giorno, regola 80/20 =====
+   Nessuna ricetta viene esclusa per questi criteri: cambiano solo le priorità del generatore.
+   Obiettivi del giorno: proteine 100–150 g, grassi al massimo 65 g, il resto carboidrati (calorie: le tue). */
+const MACRO_DEF = { pMin: 100, pMax: 150, fMax: 65 };
+const macroGoal = () => Object.assign({}, MACRO_DEF, S.settings.macro || {});
+const SFIZIO_RX = /fritt|frittur|pizza|burger|hamburger|panin|lasagn|carbonara|tiramis|cheesecake|nutella|caramell|cioccolat|panna|crem[ae] pasticc|bomb[eo]l|ciambell|churros|donut|brownie|cookie|biscott|torta|crostat|gelat|dolc/i;
+/* sfizio (il 20%): dolci, fritti, pizza e simili, o piatti molto grassi */
+function isSfizio(r) {
+  if (!r) return false; if ((r.courses || []).includes('Dolce')) return true;
+  if (SFIZIO_RX.test(r.title)) return true;
+  const v = recipeVals(r, 1); return v.k > 0 && (v.F * 9 / v.k > 0.45 || v.k > 950);
+}
+/* quanto è equilibrata 1 porzione per un pasto principale */
+function macroScore(r, ctx) {
+  const v = recipeVals(r, 1); if (!(v.k > 0)) return -1;
+  const g = macroGoal(); const fPct = v.F * 9 / v.k;
+  const pMeal = ctx.mode === 'mains' ? 40 : 35; // proteine che vorrei in un pasto principale
+  let s = Math.max(-1.5, Math.min(2.2, (v.P - 20) / (pMeal - 20) * 2)) * (ctx.pBoost || 1);
+  if (fPct > 0.33) s -= Math.min(3, (fPct - 0.33) * 14); // grassi oltre ~1/3 delle calorie (65 g su ~1.900 kcal)
+  if (v.F > g.fMax * 0.55) s -= 1; // da solo si mangerebbe più di metà dei grassi del giorno
+  if (ctx.fLeft != null) { const over = v.F - ctx.fLeft; if (over > 0) s -= Math.min(3, over / 6); } // grassi rimasti nella giornata
+  return s;
+}
+/* piramide: verdura, cereali integrali e varietà di cereali */
+const INTEGRALE_RX = /integral|farro|orzo|avena|grano saraceno|quinoa|miglio|bulgur|segale/i;
+function pyramidScore(r, ctx) {
+  let s = 0; if ((r.veg || 0) >= 150) s += 0.7; else if ((r.veg || 0) >= 80) s += 0.3;
+  if ((r.ingr || []).some(l => INTEGRALE_RX.test(l))) s += 0.4;
+  if (ctx.cer) for (const x of recipeVars(r)) if (x.dry && ctx.cer[x.vi.v]) s -= 0.7 * ctx.cer[x.vi.v]; // stesso cereale più volte nella settimana
+  return s;
+}
+function sfizioScore(r, ctx) {
+  if (!isSfizio(r)) return 0;
+  if (ctx.mode === 'mains') return -2.5; // solo pranzi o cene: il più possibile equilibrati
+  return (ctx.sfz || 0) < (ctx.sfzMax || 0) ? -0.2 : -3; // 80/20: lo sfizio ha il suo spazio, poi basta
+}
+const NO_AVANZO_RX = /fritt|insalat|tartar|carpacc|crud|panzanell|bruschett|piadin|tramezz|panin|toast|crepe|pizza|burger|soufflé|souffle/i;
+function balanceScore(r, ctx) { return macroScore(r, ctx) + pyramidScore(r, ctx) + sfizioScore(r, ctx) - (ctx.leftNext && NO_AVANZO_RX.test(r.title) ? 1.5 : 0); } // cena che diventa il pranzo di domani: meglio un piatto che regge il giorno dopo
+function notePick(ctx, r) {
+  if (isSfizio(r)) ctx.sfz = (ctx.sfz || 0) + 1;
+  ctx.cer = ctx.cer || {}; for (const x of recipeVars(r)) if (x.dry) ctx.cer[x.vi.v] = (ctx.cer[x.vi.v] || 0) + 1;
+}
+/* proteine già nel giorno → spinta sulle proteine del prossimo pasto principale */
+function proteinBoost(dk, mainsLeft) {
+  const g = macroGoal(); const have = dayTotals(dk).P; const need = Math.max(0, g.pMin - have) / Math.max(1, mainsLeft);
+  return Math.max(0.8, Math.min(2.2, need / 35));
+}
+/* dolci come spuntino: 1–2 a settimana quando generi tutti i pasti */
+function sweetPool() { return S.recipes.filter(r => r.nut && !r.noPlan && ((r.courses || []).some(c => c === 'Dolce' || c === 'Merenda' || c === 'Snack')) && recipeVals(r, 1).k >= 100 && recipeVals(r, 1).k <= 380); }
+function pickSweet(ctx) {
+  let best = null, bs = -1e9; for (const r of sweetPool()) { if (ctx.used.has(r.id)) continue; let s = Math.random() * 2; const w = ctx.recent[r.id]; if (w != null) s -= w <= 2 ? 2 : 0.8; const v = recipeVals(r, 1); s += Math.min(1.5, v.P / 10); s -= Math.min(2, Math.max(0, v.F * 9 / v.k - 0.4) * 8); if (s > bs) { bs = s; best = r; } }
+  if (best) ctx.used.add(best.id); return best;
+}
+/* porzioni di un pasto principale quando generi solo pranzi/cene: circa il 35% delle calorie del giorno */
+function tuneMains(dk) {
+  const d = planDay(dk), g = goalFor(dk); const free = it => !it.lock && !it.done && !it.cooked && !it.ing && !it.skip;
+  for (const m of ['pranzo', 'cena']) for (const it of d[m]) if (it.t === 'recipe' && !it.side && free(it) && isCookable(it)) {
+    it.f = 1; const k = itemVals(it).k; const side = d[m].filter(x => x.side && isActive(x)).reduce((a, x) => a + itemVals(x).k, 0);
+    if (k > 0) it.f = Math.max(0.7, Math.min(1.4, Math.round((g.k * 0.35 - side) / k * 20) / 20));
+  }
+}
+/* riepilogo del giorno per la Settimana */
+function macroDay(dk) { const t = dayTotals(dk), g = macroGoal(); return { P: t.P, F: t.F, okP: t.P >= g.pMin && t.P <= g.pMax, okF: t.F <= g.fMax }; }
+
+/* ---------- stagione: esclusa solo se il fuori stagione è il piatto; la stagione scritta a mano vale sempre ---------- */
+const SEASON_MONTHS = { Inverno: [12, 1, 2], Primavera: [3, 4, 5], Estate: [6, 7, 8], Autunno: [9, 10, 11] };
+function calcSeasons(r) { const o = []; for (const [s, ms] of Object.entries(SEASON_MONTHS)) { const sh = ms.reduce((a, m) => a + recipeOffShare(r, m), 0) / ms.length; if (sh < 0.5) o.push(s); } return o.length === 4 ? ["Tutto l'anno"] : o; }
+function manualSeasons(r) { return r.seasonSet ? (r.colls || []).filter(c => SEASON_NAMES.includes(c)) : []; }
+function seasonHardOk(r, wk) {
+  const ms = manualSeasons(r); const s = season(wk);
+  if (ms.length) return ms.includes(s) || ms.includes("Tutto l'anno");
+  const mid = monthOf(addD(wk, 3)); return recipeOffShare(r, mid) < 0.5;
+}
+/* stagione dichiarata (collezioni, note di Ricette Felici, "estiva" nel titolo): solo più di rado */
+function seasonSoft(r, wk) {
+  if (r.seasonSet) return 0; const s = season(wk); let p = 0;
+  for (const [k, rx] of Object.entries(SEASON_RX)) if (k !== s && rx.test(r.title)) p += 1.5;
+  const c = seasonsOf(r); if (c.length && !c.includes(s) && !c.includes("Tutto l'anno")) p += 1;
+  return p;
+}
+function seasonLine(r) {
+  const ms = manualSeasons(r); const m = monthOf(today()); const off = offList(r, m);
+  const st = ms.length ? ms.join(', ') : calcSeasons(r).join(', ') || 'nessuna';
+  return `<p class="seasl">Stagione: <b>${esc(st)}</b>${ms.length ? '' : ' · calcolata dagli ingredienti'}${off.length ? ` · fuori stagione a ${MESI[m - 1]}: ${esc(off.join(', ').toLowerCase())}` : ''}</p>`;
+}
+
+/* ---------- categorie automatiche dagli ingredienti (solo dove mancano) ---------- */
+const PASTA_RX = /\b(pasta|spaghett\w*|penne|fusilli|rigatoni|linguine|tagliatell\w*|farfalle|orecchiette|maccheron\w*|paccheri|mezze maniche|calamarata|gnocch\w*|lasagn\w*|tortellin\w*|raviol\w*|udon|noodles?|bucatini|trofie|pappardelle|ditalini|tubetti|conchiglie)\b/i;
+const CEREALI_RX = /\b(riso|farro|orzo|quinoa|cous ?cous|avena|bulgur|miglio|grano saraceno|polenta)\b/i;
+const ANIMALE_RX = /\b(burro|panna|latte|yogurt|miele|uov\w*|albume|tuorl\w*|formagg\w*|parmigian\w*|grana|ricotta|mozzarell\w*|pecorino|fiocchi di latte|stracchino|robiola|mascarpone|philadelphia|skyr|gelatina)\b/i;
+function autoCats(r) {
+  const c = new Set(); const ing = (r.ingr || []).join('\n'); const gr = recipeGroups(r);
+  const p = r.prot; if (p === 'pesce' || gr.pesce) c.add('Pesce'); if (p === 'legumi' || gr.legumi) c.add('Legumi');
+  if (p === 'carne bianca' || gr.carneB) c.add(/pollo|tacchino/i.test(ing) ? 'Pollo' : 'Carne'); if (p === 'carne rossa' || gr.carneR || gr.salumi) c.add('Carne');
+  if (p === 'uova') c.add('Uovo'); if (p === 'formaggi') c.add('Latticini');
+  const big = recipeLines(r).filter(L => !L.hdr && L.key && (lineG(L) >= 40 || (!lineG(L) && /\d/.test(L.t || '')))).map(L => L.key + ' ' + (L.n || '')).join('\n'); // solo ingredienti con un peso vero: "pasta di sesamo" o "pasta madre" non fanno un primo
+  if (PASTA_RX.test(big) && !/pasta (madre|matta|per pizza|di sesamo|di mandorl|di nocciol|frolla|sfoglia|brisè|brisee|fillo)/i.test(big)) c.add('Pasta'); if (CEREALI_RX.test(big)) c.add('Cereali');
+  if (/zupp|vellutat|minestr|crema di|passato di/i.test(r.title)) c.add('Zuppa'); if (/insalat/i.test(r.title)) c.add('Insalata');
+  if ((r.courses || []).includes('Dolce')) c.add('Dolce');
+  const meat = c.has('Pesce') || c.has('Carne') || c.has('Pollo') || /\b(prosciutt|speck|pancett|salam|wurstel|bresaola|tonno|acciugh|alici|salmone|gamber|cozz|vongol)/i.test(ing);
+  if (!meat) { c.add('Vegetariano'); if (!ANIMALE_RX.test(ing) && !c.has('Uovo') && !c.has('Latticini')) c.add('Vegano'); }
+  if (!c.size && meat) c.add(/tonno|acciugh|alici|salmone|gamber|cozz|vongol/i.test(ing) ? 'Pesce' : 'Carne');
+  return [...c];
+}
+/* una volta: categorie dove mancano; pesce e carne non le metto se non ci sono */
+function migrateCats() { let n = 0; for (const r of S.recipes) if (!r.cats || !r.cats.length) { r.cats = autoCats(r); r.catsAuto = 1; n++; } if (n) save.recipes(); return n; }
 
 /* ===== Impostazioni, i miei pasti, dati nel telefono, primo avvio ===== */
 const WD = [1, 2, 3, 4, 5, 6, 0];
@@ -4141,7 +4272,7 @@ function viewWelcome() {
 }
 
 /* ===== Avvio, disegno delle schermate, gestione dei tocchi ===== */
-const APP_VERSION = '1.8.2';
+const APP_VERSION = '1.9.1';
 const TABS = [['oggi', 'Diario'], ['ricette', 'Ricette'], ['spesa', 'Spesa'], ['progresso', 'Progresso']];
 function viewTab(t) { if (t === 'piano') { S.tab = 'oggi'; S.diaryView = 'settimana'; } return t === 'piano' || (t === 'oggi' && S.diaryView === 'settimana') ? viewPiano() : t === 'ricette' ? viewRicette() : t === 'spesa' ? viewSpesa() : t === 'progresso' ? viewProgresso() : viewOggi(); }
 function viewPage(p) {
@@ -4324,6 +4455,7 @@ const A = {
   rfav: () => { const r = S.rmap[top().id]; r.fav = !r.fav; if (r.origin === 'core') r.edited = true; save.recipes(); const y = window.scrollY; render(); window.scrollTo(0, y); toast(r.fav ? 'Tra le preferite' : 'Tolta dalle preferite'); },
   rlog: () => { const p = top(); portionSheet('recipe', p.id, { m: guessMeal(), k: S.day }); },
   rc: (d, el) => { const r = top().draft; const i = r.courses.indexOf(d.v); if (i >= 0) r.courses.splice(i, 1); else r.courses.push(d.v); el.classList.toggle('on', i < 0); },
+  rseas: (d, el) => { const r = top().draft; const cur = manualSeasons(r); let ns = cur.includes(d.v) ? cur.filter(x => x !== d.v) : d.v === "Tutto l'anno" ? ["Tutto l'anno"] : cur.filter(x => x !== "Tutto l'anno").concat(d.v); r.colls = (r.colls || []).filter(c => !SEASON_NAMES.includes(c)).concat(ns); r.seasonSet = ns.length ? 1 : 0; el.parentNode.querySelectorAll('[data-a=rseas]').forEach(b => b.classList.toggle('on', ns.includes(b.dataset.v))); const h = el.parentNode.nextElementSibling; if (h) h.textContent = ns.length ? 'Scelta a mano: il piano la propone solo in queste stagioni.' : 'Nessuna scelta: calcolata dagli ingredienti (' + (calcSeasons(r).join(', ') || 'nessuna') + ').'; },
   rcat: (d, el) => { const r = top().draft; r.cats = r.cats || []; const i = r.cats.indexOf(d.v); if (i >= 0) r.cats.splice(i, 1); else r.cats.push(d.v); el.classList.toggle('on', i < 0); },
   recsave: () => saveRecForm(top()),
   delrec: (d, el) => { if (!confirmTap(el, 'Tocca di nuovo per eliminare')) return; const r = S.rmap[d.id]; if (r && r.origin === 'core') { S.settings.hiddenCore = [...(S.settings.hiddenCore || []), r.id]; save.settings(); } S.recipes = S.recipes.filter(x => x.id !== d.id); reindex(); save.recipes(); const n = S.stack.findIndex(x => x.p === 'recipe' && x.id === d.id); pop(n >= 0 ? S.stack.length - n : 1); toast('Ricetta eliminata'); },
@@ -4492,6 +4624,7 @@ function migrate() {
   if (migrateNut()) reindex();
   if (migratePortions()) { const t0 = today(); for (const dk in S.plan) if (dk >= t0) tuneDay(dk); save.plan(); S.pvNew = true; }
   if (migrate17()) S.v17New = true;
+  if (!S.settings.cats19) { migrateCats(); S.settings.cats19 = 1; save.settings(); }
 }
 async function boot() {
   render();
@@ -4518,5 +4651,5 @@ async function boot() {
 }
 boot();
 
-window.__cdc = { version: APP_VERSION, mainPool, offSeason, seasonAlts, recipeOffShare, STAGIONI, monthOf, pvLines, pvState, pvPer, cleanIngrLines, stripEmoji, joinStepLines, weekText, impDraft, impField, impStart, putawaySheet, shopCheck, dishPV, dishLines, recipeLines, dishCook, itemPan, dishCopy, dishMove, dishDelete, pendingCook, migrate17, activeItems, dayTotals, itemVals, needsFor, itemTakeLines, cookPortions, genUndo, dishSync, dishSetQ, dishMat, leftoverAdd, findPlanItem, leftoversOf, ocrClean, planItemSheet, reminderSheet, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar, realServ, portionCheck, ingredientEntries, logDish, cookPortions, famOf, ingProduct, recipeVals, needsFor, tuneDay, famRef, plateGrams, gPerPortion, findPlanItem, pantryPreview, foodTakeLine, consumePantry, setVar, scanVariant, NUTRI };
+window.__cdc = { version: APP_VERSION, macroGoal, isSfizio, balanceScore, seasonHardOk, seasonSoft, calcSeasons, autoCats, migrateCats, macroDay, sweetPool, planCtx0, scoreRecipe, mainPool, offSeason, seasonAlts, recipeOffShare, STAGIONI, monthOf, pvLines, pvState, pvPer, cleanIngrLines, stripEmoji, joinStepLines, weekText, impDraft, impField, impStart, putawaySheet, shopCheck, dishPV, dishLines, recipeLines, dishCook, itemPan, dishCopy, dishMove, dishDelete, pendingCook, migrate17, activeItems, dayTotals, itemVals, needsFor, itemTakeLines, cookPortions, genUndo, dishSync, dishSetQ, dishMat, leftoverAdd, findPlanItem, leftoversOf, ocrClean, planItemSheet, reminderSheet, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar, realServ, portionCheck, ingredientEntries, logDish, cookPortions, famOf, ingProduct, recipeVals, needsFor, tuneDay, famRef, plateGrams, gPerPortion, findPlanItem, pantryPreview, foodTakeLine, consumePantry, setVar, scanVariant, NUTRI };
 })();
