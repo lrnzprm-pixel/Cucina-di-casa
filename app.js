@@ -1,4 +1,4 @@
-/* Cucina di casa 1.9.1 */
+/* Cucina di casa 1.9.2 */
 (function () {
 'use strict';
 /* Cucina di casa: lettura degli ingredienti (quantità, nome, reparto) e stima di kcal e macro.
@@ -2998,7 +2998,7 @@ function pwStep(d) {
   const c = planCtx(); if (!c.it) return; const it = c.it; const st = +d.d; const r2 = x => Math.round(x * 100) / 100;
   if (it.cook === 'me' && d.w !== 'me' && d.w !== 'lo') { it.cook = 'tutti'; it.fam = famZero(); } // aggiungi qualcuno: ora cucini per più persone
   if (d.w === 'me') it.f = Math.max(0.1, r2((it.f || 1) + st));
-  else if (d.w === 'lo') { const x = findPlanItem(d.id); if (x) x.it.f = Math.max(0.1, r2((x.it.f || 1) + st)); }
+  else if (d.w === 'lo') { const x = findPlanItem(d.id); if (x) { x.it.f = Math.max(0.1, r2((x.it.f || 1) + st)); x.it.lock = true; } } // toccato da te: "rifai" non lo cambia più
   else if (d.w === 'extra') it.extra = Math.max(0, r2((it.extra || 0) + st));
   else {
     const fm = it.fam || (it.fam = famOf(it));
@@ -4272,7 +4272,7 @@ function viewWelcome() {
 }
 
 /* ===== Avvio, disegno delle schermate, gestione dei tocchi ===== */
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.2';
 const TABS = [['oggi', 'Diario'], ['ricette', 'Ricette'], ['spesa', 'Spesa'], ['progresso', 'Progresso']];
 function viewTab(t) { if (t === 'piano') { S.tab = 'oggi'; S.diaryView = 'settimana'; } return t === 'piano' || (t === 'oggi' && S.diaryView === 'settimana') ? viewPiano() : t === 'ricette' ? viewRicette() : t === 'spesa' ? viewSpesa() : t === 'progresso' ? viewProgresso() : viewOggi(); }
 function viewPage(p) {
