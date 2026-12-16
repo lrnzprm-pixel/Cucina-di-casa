@@ -597,3 +597,11 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;cursor:p
 /* 1.8.1 · grammi nella scheda del piatto */
 .dlu{min-width:30px;font-size:12.5px;font-weight:700;color:var(--blueink);text-decoration:underline dotted;text-underline-offset:3px;padding:0 4px}
 .ingl .gq{color:var(--muted);font-size:12.5px;white-space:nowrap}
+/* 1.8.2 · stagionalità */
+.dlse{padding:0 12px 9px;margin-top:-4px;font-size:12.5px;color:var(--ok);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.dlse svg{width:13px;height:13px}
+.dlse.off{color:var(--rk)}
+.dl:has(+ .dlse){border-bottom:0}
+.seasb{min-height:32px;padding:0 12px;border-radius:16px;background:var(--rk2);color:var(--rk);font-weight:700;font-size:12.5px}
+.ingl .gq.off{color:var(--rk)}
+.menu button small{margin-left:auto;padding-left:12px;color:var(--muted);font-size:13px}

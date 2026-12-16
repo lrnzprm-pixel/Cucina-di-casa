@@ -1,4 +1,4 @@
-/* Cucina di casa 1.8.1 */
+/* Cucina di casa 1.8.2 */
 (function () {
 'use strict';
 /* Cucina di casa: lettura degli ingredienti (quantità, nome, reparto) e stima di kcal e macro.
@@ -1108,6 +1108,7 @@ function statMap(kind, days = 120) { const o = {}; const lim = addD(today(), -da
 function scoreRecipe(r, ctx) {
   if (ctx.used.has(r.id)) return -999;
   let s = Math.random() * 1.2;
+  if (ctx.wk) s -= seasonPenalty(r, monthOf(addD(ctx.wk, ctx.wd || 0))); // fuori stagione da protagonista: più di rado, mai escluso
   if (r.origin === 'core') s += 1.5; if (r.fav) s += 1;
   const c = ctx.counts[r.prot] || 0, tg = PROT_TARGET[r.prot] ?? 1;
   s += c < tg ? 2.2 * (tg - c) / tg : -1.6 * (c - tg + 1);
@@ -1148,7 +1149,7 @@ function addPer(ctx, r, wd) { for (const k of r.per || []) { const a = ctx.weekP
 function perScore(ctx, k) { const a = ctx.weekPer.get(k); if (!a) return 0; const d = Math.max(1, NUTRI.shelf(k).d); return a.some(x => Math.abs(x - (ctx.wd || 0)) <= d) ? 0.9 : -0.7; }
 const mk = (t, ref, cook, extra = {}) => Object.assign({ id: 'p' + uid(), t, ref, f: 1, cook, lock: false, done: false }, extra);
 const gmk = (t, ref, cook, extra = {}) => mk(t, ref, cook, Object.assign({ auto: true }, extra));
-function planCtx0(wk) { return { used: new Set(), counts: {}, pantry: pantryKeys(), weekPer: new Map(), recent: recentMap(wk), rej: statMap('rej'), picks: statMap('pick'), skips: statMap('skip'), lastSides: [], sideCount: {}, usedOut: new Set(), grp: {}, stock: stockByVar('g'), openedV: new Set(S.pantry.filter(x => x.opened && x.loc !== 'freezer').map(x => (entryVar(x) || {}).v).filter(Boolean)), kb: goalFor(wk).k * 0.38 }; }
+function planCtx0(wk) { return { wk, used: new Set(), counts: {}, pantry: pantryKeys(), weekPer: new Map(), recent: recentMap(wk), rej: statMap('rej'), picks: statMap('pick'), skips: statMap('skip'), lastSides: [], sideCount: {}, usedOut: new Set(), grp: {}, stock: stockByVar('g'), openedV: new Set(S.pantry.filter(x => x.opened && x.loc !== 'freezer').map(x => (entryVar(x) || {}).v).filter(Boolean)), kb: goalFor(wk).k * 0.38 }; }
 /* pasto fuori o take away: il piatto fisso di quel giorno, altrimenti uno dei tuoi take away a rotazione */
 function fuoriItem(ctx, meal, jsd) {
   const H = S.settings.habits || {}; const fx = meal === 'cena' ? (H.quickDinners || {})[jsd] : null;
@@ -1322,7 +1323,7 @@ function ricMatch(r) {
   const q = norm(S.ricQ); if (q && !q.split(/\s+/).every(w => norm(r.title + ' ' + (r.cats || []).join(' ') + ' ' + (r.ingr || []).join(' ')).includes(w))) return false;
   for (const f of S.ricF) {
     if (f === 'fav' && !r.fav) return false;
-    if (f === 'inv' && !seasonOk(r, season(today()))) return false;
+    if (f === 'inv' && (!seasonOk(r, season(today())) || recipeOffShare(r, monthOf(today())) >= 0.25)) return false;
     if (f === 'vel' && !(r.min <= 30)) return false;
     if (f === 'pro' && !(r.nut && r.nut.P / r.nut.k * 100 >= 6)) return false;
     if (f.startsWith('c:') && !(r.courses || []).includes(f.slice(2))) return false;
@@ -1343,8 +1344,9 @@ function ricList(list) {
 function scaledLine(line, scale, sv) {
   const p = NUTRI.parse(line, sv); if (p.hdr) return `<li class="hdr">${esc(line)}</li>`;
   const gr = p.q != null && p.u !== 'g' && p.g > 0 ? ` <small class="gq">≈ ${fmt(p.g * scale)} g</small>` : ''; // il peso, per confrontarlo con le etichette
-  if (p.q == null) return `<li>${esc(line)}</li>`;
-  return `<li><b>${esc(qtyText(p.q * scale, p.u))}</b> ${esc(p.n)}${gr}</li>`;
+  const off = offSeason(p, monthOf(today())) ? ' <small class="gq off">fuori stagione</small>' : '';
+  if (p.q == null) return `<li>${esc(line)}${off}</li>`;
+  return `<li><b>${esc(qtyText(p.q * scale, p.u))}</b> ${esc(p.n)}${gr}${off}</li>`;
 }
 function viewRecipe(p) {
   const r = S.rmap[p.id]; if (!r) return '<div class="pg-h"><button class="ib" data-a="back">' + IC.back + '</button></div><p class="empty">Ricetta non trovata.</p>';
@@ -3320,6 +3322,13 @@ function dishRow(k, m, it) {
 const vgrid = v => `<div class="mgrid4"><div><b>${fmt(v.k)}</b><span>cal</span></div><div><b>${fmt(v.C)}</b><span>carbo</span></div><div><b>${fmt(v.F)}</b><span>grassi</span></div><div><b>${fmt(v.P)}</b><span>proteine</span></div></div>`;
 const UNIT_SH = { g: 'g', ml: 'ml', pz: 'pz', cucchiaio: 'cucch.', cucchiaino: 'cucchiaino', confezione: 'conf.' };
 function qIn(q, u) { if (q == null) return ''; if (u === 'g' || u === 'ml') return q < 10 ? r1(q) : Math.round(q); return Math.round(q * 100) / 100; }
+/* sotto la riga: fuori stagione → alternative; oppure "al posto di …" per tornare indietro */
+function seasRow(L, i, ro) {
+  if (L.orig) return `<div class="dlse">${IC.check} di stagione, al posto di ${esc(String(L.sw || '').toLowerCase())}${ro ? '' : ` · <button class="lnk" data-a="dlunsw" data-i="${i}">rimetti</button>`}</div>`;
+  const m = S.pctx ? monthOf(S.pctx.dk) : monthOf(today()); if (!offSeason(L, m)) return '';
+  if (L.keep || ro) return `<div class="dlse off">fuori stagione a ${MESI[m - 1]}</div>`;
+  return `<div class="dlse off"><button class="seasb" data-a="dlseas" data-i="${i}">Fuori stagione a ${MESI[m - 1]} · scegli un'alternativa</button></div>`;
+}
 function dishIngHtml(it) {
   const lines = dishLines(it); const por = cookPortions(it) || 1; const all = S.dmode === 'cook'; const sc = all ? por : 1; const ro = !!it.cooked;
   const rows = lines.map((L, i) => {
@@ -3333,7 +3342,7 @@ function dishIngHtml(it) {
     const hint = useG && orig ? 'ricetta: ' + fmt(qIn(L.q * sc, L.u), 2) + ' ' + (UNIT_SH[L.u] || L.u || '') : useG && L.q == null ? 'q.b., stima' : '';
     const ub = orig && G > 0 ? `<button type="button" class="dlu" data-a="dlu" data-i="${i}" aria-label="Cambia unità di ${esc(name)}">${esc(unit)}</button>` : `<i>${esc(unit)}</i>`;
     return `<div class="dl"><button class="dln" data-a="dlprod" data-i="${i}" ${ro ? 'disabled' : ''}><b>${esc(name)}</b><small>${esc(info)}${hint ? ' · ' + esc(hint) : ''}</small></button>`
-      + (ro ? `<span class="dlq">${qv === '' ? 'q.b.' : esc(fmt(qv, 2) + ' ' + unit)}</span>` : `<span class="cwi sm"><input type="number" inputmode="decimal" step="any" min="0" data-dl="${i}" data-dm="${useG ? 'g' : 'q'}" value="${qv}" placeholder="${qv === '' ? 'q.b.' : ''}" aria-label="Quantità di ${esc(name)} in ${esc(unit)}">${ub}</span><button class="dlx" data-a="dlrm" data-i="${i}" aria-label="Togli ${esc(name)}">×</button>`) + '</div>';
+      + (ro ? `<span class="dlq">${qv === '' ? 'q.b.' : esc(fmt(qv, 2) + ' ' + unit)}</span>` : `<span class="cwi sm"><input type="number" inputmode="decimal" step="any" min="0" data-dl="${i}" data-dm="${useG ? 'g' : 'q'}" value="${qv}" placeholder="${qv === '' ? 'q.b.' : ''}" aria-label="Quantità di ${esc(name)} in ${esc(unit)}">${ub}</span><button class="dlx" data-a="dlrm" data-i="${i}" aria-label="Togli ${esc(name)}">×</button>`) + '</div>' + seasRow(L, i, ro);
   }).join('');
   return `<div class="lab">Ingredienti <small>· fanno fede per spesa e dispensa</small></div>
     <div class="seg sm dmode"><button class="${all ? '' : 'on'}" data-a="dmode" data-v="one">1 porzione</button><button class="${all ? 'on' : ''}" data-a="dmode" data-v="cook">Da cucinare · ${fmt(por, 1)}</button></div>
@@ -3927,6 +3936,93 @@ function impOk() {
   const r = impDraft(p); S.stack.pop(); push({ p: 'recedit', draft: r }); toast('Controlla e salva: calorie e valori li calcolo io');
 }
 
+/* ===== 1.8.2 · Stagionalità di frutta e verdura fresche =====
+   Le ricette restano tutte, tutto l'anno. Nella scheda del piatto un ingrediente fresco fuori stagione
+   propone alternative di stagione da scegliere (o lo tieni); il generatore propone più di rado i piatti
+   in cui l'ingrediente fuori stagione è il protagonista. Conserve e surgelati vanno bene sempre. */
+const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const rng = (a, b) => { const o = []; for (let m = a; ; m = m % 12 + 1) { o.push(m); if (m === b) break; } return o; };
+/* mesi di stagione in Italia (1 = gennaio) e alternative: [nome mostrato, testo per riconoscere l'ingrediente] */
+const STAGIONI = {
+  'Pomodori': { m: rng(6, 9), alt: [['Pomodori pelati', 'pomodori pelati'], ['Passata di pomodoro', 'passata di pomodoro'], ['Peperoni', 'peperoni'], ['Carote', 'carote']] },
+  'Zucchine': { m: rng(5, 9), alt: [['Zucca', 'zucca'], ['Broccoli', 'broccoli'], ['Cavolfiore', 'cavolfiore'], ['Zucchine surgelate', 'zucchine surgelate'], ['Carote', 'carote']] },
+  'Melanzane': { m: rng(6, 9), alt: [['Zucca', 'zucca'], ['Funghi', 'funghi champignon'], ['Melanzane grigliate surgelate', 'melanzane grigliate surgelate'], ['Zucchine', 'zucchine']] },
+  'Peperoni': { m: rng(6, 10), alt: [['Zucca', 'zucca'], ['Carote', 'carote'], ['Peperoni grigliati surgelati', 'peperoni grigliati surgelati'], ['Pomodori', 'pomodori']] },
+  'Friggitelli': { m: rng(6, 9), alt: [['Zucchine', 'zucchine'], ['Broccoli', 'broccoli'], ['Cime di rapa', 'cime di rapa']] },
+  'Fagiolini': { m: rng(6, 9), alt: [['Fagiolini surgelati', 'fagiolini surgelati'], ['Piselli surgelati', 'piselli surgelati'], ['Broccoli', 'broccoli'], ['Cavolfiore', 'cavolfiore']] },
+  'Cetrioli': { m: rng(6, 9), alt: [['Finocchi', 'finocchi'], ['Sedano', 'sedano'], ['Ravanelli', 'ravanelli'], ['Carote', 'carote']] },
+  'Fiori di zucca': { m: rng(5, 8), alt: [['Spinaci', 'spinaci'], ['Funghi', 'funghi champignon'], ['Carciofi', 'carciofi']] },
+  'Zucca': { m: [9, 10, 11, 12, 1, 2], alt: [['Carote', 'carote'], ['Patate dolci', 'patate dolci'], ['Zucchine', 'zucchine'], ['Zucca surgelata', 'zucca surgelata']] },
+  'Carciofi': { m: [11, 12, 1, 2, 3, 4], alt: [['Zucchine', 'zucchine'], ['Carciofi surgelati', 'carciofi surgelati'], ['Melanzane', 'melanzane'], ['Fagiolini', 'fagiolini'], ['Asparagi', 'asparagi']] },
+  'Finocchi': { m: [10, 11, 12, 1, 2, 3, 4], alt: [['Sedano', 'sedano'], ['Cetrioli', 'cetrioli'], ['Zucchine', 'zucchine']] },
+  'Cavolfiore': { m: [10, 11, 12, 1, 2, 3], alt: [['Zucchine', 'zucchine'], ['Fagiolini', 'fagiolini'], ['Cavolfiore surgelato', 'cavolfiore surgelato'], ['Broccoli surgelati', 'broccoli surgelati']] },
+  'Broccoli': { m: [10, 11, 12, 1, 2, 3, 4], alt: [['Zucchine', 'zucchine'], ['Fagiolini', 'fagiolini'], ['Broccoli surgelati', 'broccoli surgelati'], ['Asparagi', 'asparagi']] },
+  'Cavolo nero': { m: [10, 11, 12, 1, 2, 3], alt: [['Bietole', 'bietole'], ['Spinaci surgelati', 'spinaci surgelati'], ['Zucchine', 'zucchine']] },
+  'Verza': { m: [10, 11, 12, 1, 2, 3], alt: [['Zucchine', 'zucchine'], ['Fagiolini', 'fagiolini'], ['Bietole', 'bietole'], ['Spinaci surgelati', 'spinaci surgelati']] },
+  'Cavolo viola': { m: [10, 11, 12, 1, 2, 3], alt: [['Carote', 'carote'], ['Cetrioli', 'cetrioli'], ['Insalata', 'lattuga']] },
+  'Cavolo cappuccio': { m: [10, 11, 12, 1, 2, 3, 4], alt: [['Zucchine', 'zucchine'], ['Fagiolini', 'fagiolini'], ['Insalata', 'lattuga'], ['Carote', 'carote']] },
+  'Spinaci': { m: [10, 11, 12, 1, 2, 3, 4, 5], alt: [['Bietole', 'bietole'], ['Spinaci surgelati', 'spinaci surgelati'], ['Rucola', 'rucola'], ['Zucchine', 'zucchine']] },
+  'Scarola': { m: [9, 10, 11, 12, 1, 2, 3], alt: [['Insalata', 'lattuga'], ['Rucola', 'rucola'], ['Bietole', 'bietole']] },
+  'Radicchio': { m: [10, 11, 12, 1, 2, 3], alt: [['Insalata', 'lattuga'], ['Rucola', 'rucola'], ['Cavolo viola', 'cavolo viola']] },
+  'Asparagi': { m: [3, 4, 5, 6], alt: [['Fagiolini', 'fagiolini'], ['Broccoli', 'broccoli'], ['Zucchine', 'zucchine'], ['Asparagi surgelati', 'asparagi surgelati']] },
+  'Topinambur': { m: [10, 11, 12, 1, 2, 3], alt: [['Patate', 'patate'], ['Carote', 'carote']] },
+  'Ravanelli': { m: [3, 4, 5, 6], alt: [['Finocchi', 'finocchi'], ['Carote', 'carote'], ['Cetrioli', 'cetrioli']] },
+  'Arance': { m: [11, 12, 1, 2, 3, 4], alt: [['Pesche', 'pesche'], ['Albicocche', 'albicocche'], ['Mele', 'mele'], ['Succo d\'arancia', 'succo d\'arancia']] },
+  'Mandarini': { m: [11, 12, 1, 2], alt: [['Mele', 'mele'], ['Pesche', 'pesche'], ['Albicocche', 'albicocche']] },
+  'Pesche': { m: rng(6, 9), alt: [['Mele', 'mele'], ['Pere', 'pere'], ['Arance', 'arance'], ['Pesche sciroppate', 'pesche sciroppate']] },
+  'Albicocche': { m: [5, 6, 7], alt: [['Mele', 'mele'], ['Pere', 'pere'], ['Arance', 'arance'], ['Albicocche secche', 'albicocche secche']] },
+  'Fichi': { m: [8, 9], alt: [['Pere', 'pere'], ['Mele', 'mele'], ['Fichi secchi', 'fichi secchi']] },
+  'Castagne': { m: [10, 11, 12], alt: [['Patate dolci', 'patate dolci'], ['Castagne secche', 'castagne secche']] },
+  'Melograno': { m: [10, 11, 12], alt: [['Mirtilli surgelati', 'mirtilli surgelati'], ['Arance', 'arance']] }
+};
+const FRAGOLE = { m: [4, 5, 6], alt: [['Mele', 'mele'], ['Arance', 'arance'], ['Frutti di bosco surgelati', 'frutti di bosco surgelati'], ['Pere', 'pere']] };
+const CONSERVA_RX = /surgel|congelat|pelat|passata|polpa|in scatola|conserv|sott.?olio|sott.?aceto|secch|essiccat|disidrat|in succo|barattolo|sciroppat|confettur|marmellat|purea|succo|grigliat\w* surgel|in polvere/i;
+const monthOf = k => k2d(k).getMonth() + 1;
+function seasonInfo(L) {
+  if (!L || L.hdr || !L.key) return null;
+  const txt = String(L.t || '') + ' ' + String(L.n || '');
+  if (CONSERVA_RX.test(txt)) return null;
+  if (/fragol/i.test(txt)) return FRAGOLE;
+  return STAGIONI[L.key] || null;
+}
+/* fuori stagione nel mese m? */
+function offSeason(L, m) { const s = seasonInfo(L); return !!s && !s.m.includes(m); }
+function seasonRange(s) { const a = s.m[0], b = s.m[s.m.length - 1]; return a === b ? MESI[a - 1] : `da ${MESI[a - 1]} a ${MESI[b - 1]}`; }
+/* alternative di stagione per quel mese (le conserve e i surgelati sempre) */
+function seasonAlts(L, m) {
+  const s = seasonInfo(L); if (!s) return [];
+  return s.alt.filter(([, txt]) => { const p = NUTRI.parse('100 g ' + txt, 1); return p.key && !offSeason(p, m); });
+}
+/* quanto pesa il fuori stagione in una ricetta (0..1), per il generatore */
+const OFF_CACHE = new Map();
+/* peso sconosciuto ("branzino 2 medi"): conto 100 g */
+function recipeOffShare(r, m) {
+  const ck = r.id + '|' + m + '|' + (r.ingr || []).length; if (OFF_CACHE.has(ck)) return OFF_CACHE.get(ck);
+  let tot = 0, off = 0; for (const L of recipeLines(r)) { if (L.hdr) continue; if (L.key === 'Acqua' || L.qb || L.opt) continue; const g = lineG(L) || (L.q != null ? 100 : 0); if (!(g > 0)) continue; tot += g; if (offSeason(L, m)) off += g; }
+  const v = tot ? off / tot : 0; OFF_CACHE.set(ck, v); return v;
+}
+function seasonPenalty(r, m) { const sh = recipeOffShare(r, m); return sh >= 0.25 ? 0.8 : sh >= 0.1 ? 0.35 : 0; }
+function offList(r, m) { const o = []; for (const L of recipeLines(r)) if (offSeason(L, m) && !o.includes(L.key)) o.push(L.key); return o; }
+
+/* ---------- scheda: scegli l'alternativa ---------- */
+function seasonSheet(i) {
+  const c = planCtx(); if (!c.it) return; const L = dishLines(c.it)[+i]; const m = monthOf(c.dk); const s = seasonInfo(L); if (!s) return;
+  const G = lineG(L); const alts = seasonAlts(L, m); const name = L.n || L.key;
+  const kc = txt => { const p = NUTRI.parse(Math.round(G || 100) + ' g ' + txt, 1); return p.m ? Math.round(p.m[0]) : 0; };
+  S.seasCtx = { i: +i };
+  sheet(`<h3>${esc(name)} a ${MESI[m - 1]}</h3><p class="sub">${esc(L.key)} freschi: di stagione ${esc(seasonRange(s))}. Scegli con cosa farli in questo piatto${G ? ` (${fmt(G)} g a porzione)` : ''}: vale solo per questo giorno, oppure anche per la ricetta se accendi la spunta nella scheda.</p>
+    <div class="menu">${alts.map(([lab, txt], j) => `<button data-a="dlswap" data-v="${j}"><span>${esc(lab)}</span>${G ? `<small>${fmt(kc(txt))} cal</small>` : ''}</button>`).join('')}
+    <button data-a="dlkeep">Tengo questo ingrediente</button><button data-a="dlback">Indietro</button></div>`);
+}
+function dishSwap(j) {
+  const c = planCtx(); const sc = S.seasCtx; if (!c.it || !sc || c.it.cooked) return; const ing = dishMat(c.it); const L = ing[sc.i]; if (!L) return;
+  const alt = seasonAlts(L, monthOf(c.dk))[+j]; if (!alt) return; const G = lineG(L) || 100;
+  const N = Object.assign(NUTRI.parse(`${Math.round(G * 10) / 10} g ${alt[1]}`, 1), { ch: 1, sw: L.n || L.key, orig: clone(L) });
+  if (L.fid) delete N.fid; ing[sc.i] = N; dishAfterEdit(c.it); planItemSheet(c.dk, c.m, c.id); render(); toast(`${alt[0]} al posto di ${String(L.n || L.key).toLowerCase()}`);
+}
+function dishUnswap(i) { const c = planCtx(); if (!c.it || c.it.cooked) return; const ing = dishMat(c.it); const L = ing[+i]; if (!L || !L.orig) return; ing[+i] = L.orig; dishAfterEdit(c.it); reDish(); }
+function dishKeep() { const c = planCtx(); const sc = S.seasCtx; if (!c.it || !sc) return; const L = dishMat(c.it)[sc.i]; if (L) L.keep = 1; save.plan(); planItemSheet(c.dk, c.m, c.id); }
+
 /* ===== Impostazioni, i miei pasti, dati nel telefono, primo avvio ===== */
 const WD = [1, 2, 3, 4, 5, 6, 0];
 function goalLine(g) { return `${fmt(g.k)} cal · C ${fmt(g.C)} · P ${fmt(g.P)} · G ${fmt(g.F)}`; }
@@ -4045,7 +4141,7 @@ function viewWelcome() {
 }
 
 /* ===== Avvio, disegno delle schermate, gestione dei tocchi ===== */
-const APP_VERSION = '1.8.1';
+const APP_VERSION = '1.8.2';
 const TABS = [['oggi', 'Diario'], ['ricette', 'Ricette'], ['spesa', 'Spesa'], ['progresso', 'Progresso']];
 function viewTab(t) { if (t === 'piano') { S.tab = 'oggi'; S.diaryView = 'settimana'; } return t === 'piano' || (t === 'oggi' && S.diaryView === 'settimana') ? viewPiano() : t === 'ricette' ? viewRicette() : t === 'spesa' ? viewSpesa() : t === 'progresso' ? viewProgresso() : viewOggi(); }
 function viewPage(p) {
@@ -4177,6 +4273,7 @@ const A = {
   pcook: d => { const c = planCtx(); if (!c.it) return; if (c.it.cooked) dishCook(c.it, false); if (d.c === 'fuori') { for (const x of leftoversOf(c.it.id)) S.plan[x.dk][x.m] = S.plan[x.dk][x.m].filter(y => y !== x.it); } c.it.cook = d.c; delete c.it.src; touch(c.it); save.plan(); render(); refreshSheet(() => planItemSheet(c.dk, c.m, c.id)); },
   dmode: d => { S.dmode = d.v; reDish(); },
   dlprod: d => dishProdPick(d.i),
+  dlseas: d => seasonSheet(d.i), dlswap: d => dishSwap(d.v), dlkeep: () => dishKeep(), dlunsw: d => dishUnswap(d.i), dlback: () => { const c = planCtx(); if (c.it) planItemSheet(c.dk, c.m, c.id); },
   dlu: d => { S.dqu = S.dqu || new Set(); const i = +d.i; if (S.dqu.has(i)) S.dqu.delete(i); else S.dqu.add(i); reDish(); },
   dlrm: d => { const c = planCtx(); if (!c.it || c.it.cooked) return; dishMat(c.it).splice(+d.i, 1); dishAfterEdit(c.it); reDish(); },
   dlreset: () => { const c = planCtx(); if (!c.it || c.it.cooked) return; delete c.it.ing; save.plan(); reDish(); toast('Ingredienti come nella ricetta'); },
@@ -4421,5 +4518,5 @@ async function boot() {
 }
 boot();
 
-window.__cdc = { version: APP_VERSION, pvLines, pvState, pvPer, cleanIngrLines, stripEmoji, joinStepLines, weekText, impDraft, impField, impStart, putawaySheet, shopCheck, dishPV, dishLines, recipeLines, dishCook, itemPan, dishCopy, dishMove, dishDelete, pendingCook, migrate17, activeItems, dayTotals, itemVals, needsFor, itemTakeLines, cookPortions, genUndo, dishSync, dishSetQ, dishMat, leftoverAdd, findPlanItem, leftoversOf, ocrClean, planItemSheet, reminderSheet, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar, realServ, portionCheck, ingredientEntries, logDish, cookPortions, famOf, ingProduct, recipeVals, needsFor, tuneDay, famRef, plateGrams, gPerPortion, findPlanItem, pantryPreview, foodTakeLine, consumePantry, setVar, scanVariant, NUTRI };
+window.__cdc = { version: APP_VERSION, mainPool, offSeason, seasonAlts, recipeOffShare, STAGIONI, monthOf, pvLines, pvState, pvPer, cleanIngrLines, stripEmoji, joinStepLines, weekText, impDraft, impField, impStart, putawaySheet, shopCheck, dishPV, dishLines, recipeLines, dishCook, itemPan, dishCopy, dishMove, dishDelete, pendingCook, migrate17, activeItems, dayTotals, itemVals, needsFor, itemTakeLines, cookPortions, genUndo, dishSync, dishSetQ, dishMat, leftoverAdd, findPlanItem, leftoversOf, ocrClean, planItemSheet, reminderSheet, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar, realServ, portionCheck, ingredientEntries, logDish, cookPortions, famOf, ingProduct, recipeVals, needsFor, tuneDay, famRef, plateGrams, gPerPortion, findPlanItem, pantryPreview, foodTakeLine, consumePantry, setVar, scanVariant, NUTRI };
 })();
