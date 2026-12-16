@@ -1,4 +1,4 @@
-/* Cucina di casa 1.8 */
+/* Cucina di casa 1.8.1 */
 (function () {
 'use strict';
 /* Cucina di casa: lettura degli ingredienti (quantità, nome, reparto) e stima di kcal e macro.
@@ -1342,8 +1342,9 @@ function ricList(list) {
 }
 function scaledLine(line, scale, sv) {
   const p = NUTRI.parse(line, sv); if (p.hdr) return `<li class="hdr">${esc(line)}</li>`;
-  if (p.q == null || scale === 1) { if (p.q == null) return `<li>${esc(line)}</li>`; return `<li><b>${esc(qtyText(p.q, p.u))}</b> ${esc(p.n)}</li>`; }
-  return `<li><b>${esc(qtyText(p.q * scale, p.u))}</b> ${esc(p.n)}</li>`;
+  const gr = p.q != null && p.u !== 'g' && p.g > 0 ? ` <small class="gq">≈ ${fmt(p.g * scale)} g</small>` : ''; // il peso, per confrontarlo con le etichette
+  if (p.q == null) return `<li>${esc(line)}</li>`;
+  return `<li><b>${esc(qtyText(p.q * scale, p.u))}</b> ${esc(p.n)}${gr}</li>`;
 }
 function viewRecipe(p) {
   const r = S.rmap[p.id]; if (!r) return '<div class="pg-h"><button class="ib" data-a="back">' + IC.back + '</button></div><p class="empty">Ricetta non trovata.</p>';
@@ -1443,10 +1444,19 @@ async function importRecipeKeeper(file) {
     if (!window.JSZip) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
     const zip = await JSZip.loadAsync(file); const htmlF = Object.values(zip.files).find(f => /recipes\.html$/i.test(f.name)); if (!htmlF) throw new Error('recipes.html mancante');
     const doc = new DOMParser().parseFromString(await htmlF.async('string'), 'text/html');
-    const have = new Set(S.recipes.map(r => r.rkid || r.id)); let n = 0, skipped = 0;
+    const have = new Set(S.recipes.map(r => r.rkid || r.id)); let n = 0, skipped = 0, updated = 0;
     for (const el of doc.querySelectorAll('.recipe-details')) {
       const meta = p => [...el.querySelectorAll(`meta[itemprop="${p}"]`)].map(m => m.getAttribute('content'));
-      const id = (meta('recipeId')[0] || uid()).slice(0, 8); if (have.has(id)) { skipped++; continue; } have.add(id);
+      const id = (meta('recipeId')[0] || uid()).slice(0, 8);
+      const kc = +meta('recipeNutCalories')[0]; const srcA = el.querySelector('[itemprop="recipeSource"] a'); const rf = /ricettefelici\.it/.test(srcA ? srcA.getAttribute('href') || '' : '') || meta('recipeCollection').includes('Ricette Felici');
+      const r1n = x => Math.round((+x || 0) * 10) / 10; const nutOf = () => ({ k: Math.round(kc), P: r1n(meta('recipeNutProtein')[0]), C: r1n(meta('recipeNutTotalCarbohydrate')[0]), F: r1n(meta('recipeNutTotalFat')[0]), src: rf ? 'Ricette Felici' : 'RecipeKeeper', rel: 'Buona' });
+      const okKc = kc > 100 || (rf && kc > 0);
+      const svOf = () => { const y = (el.querySelector('[itemprop="recipeYield"]') || {}).textContent || ''; const ym = y.match(/^\s*(\d+)/); return ym && +ym[1] > 0 && +ym[1] <= (rf ? 60 : 12) ? +ym[1] : 4; }; // biscotti e dolci di Ricette Felici: anche 20 porzioni // le ricette di Ricette Felici hanno valori per porzione anche sotto le 100 kcal
+      if (have.has(id)) { // già nel ricettario: non la tocco, tranne i valori calcolati in automatico che ora posso prendere dal file
+        const ex = S.recipes.find(x => (x.rkid || x.id) === id); if (ex && !ex.edited) { let ch = false; if (okKc && ex.nutAuto) { ex.nut = nutOf(); ex.nutAuto = false; ch = true; } const sv = svOf(); if (rf && sv !== ex.servings && ex.servings === 4) { ex.servings = sv; delete ex.svMe; ch = true; } if (ch) { prepRecipe(ex); updated++; } }
+        skipped++; continue;
+      }
+      have.add(id);
       const txt = sel => [...el.querySelectorAll(sel + ' p')].map(p => p.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
       const courseSpan = el.querySelector('[itemprop="recipeCourse"]'); const iso = t => { const m = (t || '').match(/PT(?:(\d+)H)?(?:(\d+)M)?/); return m ? (+m[1] || 0) * 60 + (+m[2] || 0) : 0; };
       const r = blankRecipe(); r.id = id; r.rkid = id; r.origin = 'rk';
@@ -1454,16 +1464,16 @@ async function importRecipeKeeper(file) {
       r.courses = [...new Set([courseSpan ? courseSpan.textContent.trim() : '', ...meta('recipeCourse')].filter(Boolean))];
       r.cats = meta('recipeCategory'); r.colls = meta('recipeCollection');
       const a = el.querySelector('[itemprop="recipeSource"] a'); r.source = a && /^https:\/\//.test(a.getAttribute('href')) ? a.getAttribute('href') : '';
-      const y = (el.querySelector('[itemprop="recipeYield"]') || {}).textContent || ''; const ym = y.match(/^\s*(\d+)/); r.servings = ym && +ym[1] <= 12 ? +ym[1] : 4;
+      r.servings = svOf();
       r.prep = iso(meta('prepTime')[0]); r.cook = iso(meta('cookTime')[0]); r.min = r.prep + r.cook || 30;
       r.ingr = txt('[itemprop="recipeIngredients"]'); r.steps = txt('[itemprop="recipeDirections"]'); r.notes = txt('[itemprop="recipeNotes"]');
       r.fav = meta('recipeIsFavourite')[0] === 'True';
-      const kc = +meta('recipeNutCalories')[0]; if (kc > 100) { r.nut = { k: Math.round(kc), P: Math.round(+meta('recipeNutProtein')[0] || 0), C: Math.round(+meta('recipeNutTotalCarbohydrate')[0] || 0), F: Math.round(+meta('recipeNutTotalFat')[0] || 0), src: 'RecipeKeeper', rel: 'Buona' }; r.nutAuto = false; }
+      if (okKc) { r.nut = nutOf(); r.nutAuto = false; }
       const im = el.querySelector('img.recipe-photo'); if (im) { const zf = zip.file(im.getAttribute('src')); if (zf) { try { const blob = await zf.async('blob'); const name = id + '.jpg'; await putImg(name, await resizeImage(blob)); r.img = name; } catch (e) { } } }
       prepRecipe(r); S.recipes.push(r); n++;
     }
     reindex(); save.recipes(); render();
-    toast(`${n} ricette importate${skipped ? `, ${skipped} già presenti` : ''}`);
+    toast(`${n} ricette importate${skipped ? `, ${skipped} già presenti` : ''}${updated ? `, valori aggiornati per ${updated}` : ''}`);
   } catch (e) { toast('Non riesco a leggere il file: serve lo .zip esportato da RecipeKeeper.'); }
 }
 
@@ -3180,6 +3190,11 @@ function dishSetQ(L, q) {
   else { const p = NUTRI.parse(q + ' g ' + (L.n || ''), 1); Object.assign(L, { q, u: 'g', g: p.g || q, m: p.m || null, key: L.key || p.key || null, qb: false }); }
   L.ch = true; LK.delete(L);
 }
+/* quantità in grammi: la riga diventa "N g ingrediente" (valori e prodotti a codice a barre restano coerenti) */
+function dishSetG(L, g) {
+  const G = lineG(L); if (!(G > 0)) { dishSetQ(L, g); return; }
+  const s = g / G; if (L.m) L.m = L.m.map(x => x * s); L.g = g; L.q = g; L.u = 'g'; L.qb = false; L.ch = true; LK.delete(L);
+}
 /* testo di una riga per la ricetta (dosi per tutta la ricetta) */
 function lineText(L, rs) {
   if (L.hdr) return L.t;
@@ -3311,10 +3326,14 @@ function dishIngHtml(it) {
     if (L.hdr) return `<div class="dlh">${esc(L.t)}</div>`;
     const f = lineProd(L); const v = lineVals(L); const name = L.n || L.key || L.t;
     const info = [f ? f.n + (f.barcode ? ' · codice a barre' : '') : L.key ? 'valori medi (tabelle CREA)' : 'non lo riconosco: tocca per scansionarlo', v.k >= 0.5 ? fmt(v.k * sc) + ' cal' : '', L.ch || L.add ? (L.add ? 'aggiunto' : 'cambiato') : ''].filter(Boolean).join(' · ');
-    const unit = L.q == null ? 'g' : (UNIT_SH[L.u] || L.u || '');
-    const qv = L.q == null ? '' : qIn(L.q * sc, L.u);
-    return `<div class="dl"><button class="dln" data-a="dlprod" data-i="${i}" ${ro ? 'disabled' : ''}><b>${esc(name)}</b><small>${esc(info)}</small></button>`
-      + (ro ? `<span class="dlq">${L.q == null ? 'q.b.' : esc(fmt(qv, 2) + ' ' + unit)}</span>` : `<span class="cwi sm"><input type="number" inputmode="decimal" step="any" min="0" data-dl="${i}" value="${qv}" placeholder="${L.q == null ? 'q.b.' : ''}" aria-label="Quantità di ${esc(name)}"><i>${esc(unit)}</i></span><button class="dlx" data-a="dlrm" data-i="${i}" aria-label="Togli ${esc(name)}">×</button>`) + '</div>';
+    // in grammi, come le etichette dei prodotti; tocca l'unità per vedere quella della ricetta (2 uova, 1 cucchiaio…)
+    const G = lineG(L); const orig = L.q != null && L.u !== 'g'; const useG = G > 0 && !(S.dqu && S.dqu.has(i));
+    const unit = useG ? 'g' : L.q == null ? 'g' : (UNIT_SH[L.u] || L.u || '');
+    const qv = useG ? qIn(G * sc, 'g') : L.q == null ? '' : qIn(L.q * sc, L.u);
+    const hint = useG && orig ? 'ricetta: ' + fmt(qIn(L.q * sc, L.u), 2) + ' ' + (UNIT_SH[L.u] || L.u || '') : useG && L.q == null ? 'q.b., stima' : '';
+    const ub = orig && G > 0 ? `<button type="button" class="dlu" data-a="dlu" data-i="${i}" aria-label="Cambia unità di ${esc(name)}">${esc(unit)}</button>` : `<i>${esc(unit)}</i>`;
+    return `<div class="dl"><button class="dln" data-a="dlprod" data-i="${i}" ${ro ? 'disabled' : ''}><b>${esc(name)}</b><small>${esc(info)}${hint ? ' · ' + esc(hint) : ''}</small></button>`
+      + (ro ? `<span class="dlq">${qv === '' ? 'q.b.' : esc(fmt(qv, 2) + ' ' + unit)}</span>` : `<span class="cwi sm"><input type="number" inputmode="decimal" step="any" min="0" data-dl="${i}" data-dm="${useG ? 'g' : 'q'}" value="${qv}" placeholder="${qv === '' ? 'q.b.' : ''}" aria-label="Quantità di ${esc(name)} in ${esc(unit)}">${ub}</span><button class="dlx" data-a="dlrm" data-i="${i}" aria-label="Togli ${esc(name)}">×</button>`) + '</div>';
   }).join('');
   return `<div class="lab">Ingredienti <small>· fanno fede per spesa e dispensa</small></div>
     <div class="seg sm dmode"><button class="${all ? '' : 'on'}" data-a="dmode" data-v="one">1 porzione</button><button class="${all ? 'on' : ''}" data-a="dmode" data-v="cook">Da cucinare · ${fmt(por, 1)}</button></div>
@@ -3335,6 +3354,7 @@ function dishCookHtml(it) {
 }
 function planItemSheet(dk, m, id) {
   const d = planDay(dk); const it = (d[m] || []).find(x => x.id === id); if (!it) { closeSheet(); return; }
+  if (!S.pctx || S.pctx.id !== id) S.dqu = null;
   S.pctx = { dk, m, id }; S.dmode = S.dmode || 'one';
   const r = it.t === 'recipe' ? S.rmap[it.ref] : null; const v = itemVals(it); const where = `${esc(dLong(dk))} · ${MEAL_LABEL[m]}`;
   if (it.done) { // registrato con la versione 1.6: le voci sono nel diario
@@ -3374,7 +3394,7 @@ function reDish() { const c = S.pctx; if (!c) return; render(); refreshSheet(() 
 function dishQtyInput(el) {
   const c = planCtx(); if (!c.it || c.it.cooked) return; const v = parseFloat(String(el.value).replace(',', '.')); if (!(v > 0)) return;
   const sc = S.dmode === 'cook' ? (cookPortions(c.it) || 1) : 1; const L = dishMat(c.it)[+el.dataset.dl]; if (!L || L.hdr) return;
-  dishSetQ(L, v / sc); dishAfterEdit(c.it); reDish();
+  if (el.dataset.dm === 'g') dishSetG(L, v / sc); else dishSetQ(L, v / sc); dishAfterEdit(c.it); reDish();
 }
 function dishAddLine(txt) {
   const c = planCtx(); if (!c.it || c.it.cooked) return; txt = String(txt || '').trim(); if (!txt) return;
@@ -4025,7 +4045,7 @@ function viewWelcome() {
 }
 
 /* ===== Avvio, disegno delle schermate, gestione dei tocchi ===== */
-const APP_VERSION = '1.8';
+const APP_VERSION = '1.8.1';
 const TABS = [['oggi', 'Diario'], ['ricette', 'Ricette'], ['spesa', 'Spesa'], ['progresso', 'Progresso']];
 function viewTab(t) { if (t === 'piano') { S.tab = 'oggi'; S.diaryView = 'settimana'; } return t === 'piano' || (t === 'oggi' && S.diaryView === 'settimana') ? viewPiano() : t === 'ricette' ? viewRicette() : t === 'spesa' ? viewSpesa() : t === 'progresso' ? viewProgresso() : viewOggi(); }
 function viewPage(p) {
@@ -4157,6 +4177,7 @@ const A = {
   pcook: d => { const c = planCtx(); if (!c.it) return; if (c.it.cooked) dishCook(c.it, false); if (d.c === 'fuori') { for (const x of leftoversOf(c.it.id)) S.plan[x.dk][x.m] = S.plan[x.dk][x.m].filter(y => y !== x.it); } c.it.cook = d.c; delete c.it.src; touch(c.it); save.plan(); render(); refreshSheet(() => planItemSheet(c.dk, c.m, c.id)); },
   dmode: d => { S.dmode = d.v; reDish(); },
   dlprod: d => dishProdPick(d.i),
+  dlu: d => { S.dqu = S.dqu || new Set(); const i = +d.i; if (S.dqu.has(i)) S.dqu.delete(i); else S.dqu.add(i); reDish(); },
   dlrm: d => { const c = planCtx(); if (!c.it || c.it.cooked) return; dishMat(c.it).splice(+d.i, 1); dishAfterEdit(c.it); reDish(); },
   dlreset: () => { const c = planCtx(); if (!c.it || c.it.cooked) return; delete c.it.ing; save.plan(); reDish(); toast('Ingredienti come nella ricetta'); },
   dlscan: () => { closeSheet(); push({ p: 'scan', target: 'dish', k: S.day, m: 'cena' }); },

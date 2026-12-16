@@ -594,3 +594,6 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;cursor:p
 .pwy:last-child{border-bottom:0}
 .pwyn{flex:1;min-width:120px}.pwyn b{display:block;font-size:14.5px}.pwyn small{display:block;color:var(--muted);font-size:12px}
 .pwyd{font:inherit;font-size:13px;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+/* 1.8.1 · grammi nella scheda del piatto */
+.dlu{min-width:30px;font-size:12.5px;font-weight:700;color:var(--blueink);text-decoration:underline dotted;text-underline-offset:3px;padding:0 4px}
+.ingl .gq{color:var(--muted);font-size:12.5px;white-space:nowrap}
