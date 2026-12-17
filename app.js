@@ -1,4 +1,4 @@
-/* Cucina di casa 1.9.2 */
+/* Cucina di casa 1.9.3 */
 (function () {
 'use strict';
 /* Cucina di casa: lettura degli ingredienti (quantità, nome, reparto) e stima di kcal e macro.
@@ -31,7 +31,7 @@ const NUTRI = (function () {
     ['burrata|stracciatella', 'Burrata', 'L', 330, 14, 1, 30, 125, 4, 'frigo'],
     ['parmigiano|grana', 'Parmigiano', 'S', 397, 32.4, 0, 29.7, 0, 60, 'frigo'],
     ['pecorino', 'Pecorino', 'S', 409, 26.0, 1.8, 33.1, 0, 60, 'frigo'],
-    ['feta', 'Feta', 'S', 250, 15.6, 1.5, 20.2, 0, 14, 'frigo'],
+    ['feta|formaggio greco|formaggio bianco greco|formaggio a pasta bianca', 'Feta', 'S', 250, 15.6, 1.5, 20.2, 0, 14, 'frigo'],
     ['mascarpone', 'Mascarpone', 'L', 453, 7.6, 0, 47, 0, 7, 'frigo'],
     ['stracchino|squacquerone|crescenza', 'Squacquerone o stracchino', 'L', 300, 18, 2, 24, 0, 5, 'frigo'],
     ['casera|gorgonzola|scamorza|provola|fontina|emmental|asiago|caprino|formaggio|cheese', 'Formaggio', 'S', 340, 23, 1, 27, 0, 21, 'frigo'],
@@ -1876,14 +1876,48 @@ function pantryHtml() {
   for (const l of ['frigo', 'freezer', 'dispensa']) if (byLoc[l].length) h += `<h3 class="aisle">${LOC_LABEL[l]}</h3><div class="card sl">${byLoc[l].map(p => pantryRow(p, pk)).join('')}</div>`;
   return h;
 }
-function recipesUsing(keys, limit = 12) {
-  const ks = new Set(keys); const wk = monday(today()); const s = season(wk);
-  return S.recipes.map(r => { const hit = (r.keys || []).filter(k => ks.has(k)).length; return [r, hit + (r.fav ? 0.5 : 0) + (r.origin === 'core' ? 0.3 : 0) + (seasonOk(r, s) ? 0.3 : -1) + (r.nut ? 0.2 : 0)]; })
-    .filter(x => (x[0].keys || []).some(k => ks.has(k))).sort((a, b) => b[1] - a[1]).slice(0, limit).map(x => x[0]);
+/* Idee con quello che hai: conta cosa usi davvero.
+   - l'ingrediente si riconosce dal nome del prodotto (non dalla chiave salvata: "formaggio greco" è feta, non un formaggio qualsiasi);
+   - chiavi generiche (Formaggio, Verdure…) valgono solo se il tipo coincide (gorgonzola con gorgonzola);
+   - conta di più se è un ingrediente principale del piatto, se scade presto e se è raro nel ricettario (la cipolla è ovunque). */
+const IDEA_GENERIC = new Set(['Formaggio']);
+const IDEA_STOP = new Set(['light', 'magro', 'magra', 'bio', 'fresco', 'fresca', 'freschi', 'intero', 'intera', 'classico', 'classica', 'grattugiato', 'senza', 'lattosio', 'con', 'di', 'del', 'della', 'al', 'alla', 'allo', 'in', 'e', 'pezzi', 'confezione', 'formaggio', 'formaggi']);
+function ideaItem(p) {
+  const n = (p.n || '').toLowerCase(); const L = NUTRI.parse ? NUTRI.parse(p.n || '') : null; const key = (L && L.key) || p.key || null;
+  const words = n.replace(/[^a-zàèéìòù ]/g, ' ').split(/\s+/).filter(w => w.length >= 4 && !IDEA_STOP.has(w));
+  if (!key || IDEA_GENERIC.has(key)) words.splice(1); // il tipo è la prima parola ("gorgonzola dolce" → gorgonzola, non "dolce")
+  return { p, key, generic: !key || IDEA_GENERIC.has(key), words, n: key && !IDEA_GENERIC.has(key) ? key.toLowerCase() : (words[0] || n) };
 }
-function ideasSheet(keys, title) {
-  const rs = recipesUsing(keys);
-  sheet(`<h3>${esc(title || 'Idee')}</h3><p class="sub">Ricette del tuo ricettario che usano ${esc(keys.slice(0, 4).join(', ').toLowerCase())}.</p><div class="alts">${rs.length ? rs.map(r => `<button class="row rr" data-a="recipe" data-id="${esc(r.id)}">${thumb(r, 'th sm')}<span><b>${esc(r.title)}</b><small>${r.nut ? fmt(recipeVals(r).k) + ' cal · P ' + fmt(recipeVals(r).P) + ' g · ' : ''}${r.min}'</small></span></button>`).join('') : '<p class="empty">Nessuna ricetta con questi ingredienti.</p>'}</div>`);
+let IDEA_DF = null, IDEA_DFn = -1;
+function ideaDf() { if (IDEA_DF && IDEA_DFn === S.recipes.length) return IDEA_DF; const df = {}; for (const r of S.recipes) for (const k of new Set(r.keys || [])) df[k] = (df[k] || 0) + 1; IDEA_DFn = S.recipes.length; return IDEA_DF = df; }
+function ideaMatch(it, L) {
+  if (!L || L.hdr) return false;
+  if (!it.generic) return L.key === it.key;
+  const t = (L.t || '').toLowerCase(); return it.words.length ? it.words.some(w => t.includes(w.slice(0, Math.max(4, w.length - 1)))) : false;
+}
+function recipesUsing(pitems, limit = 15) {
+  const items = pitems.map(ideaItem).filter(x => x.key || x.words.length); const df = ideaDf(); const N = Math.max(1, S.recipes.length); const t0 = today();
+  const out = [];
+  for (const r of S.recipes) {
+    const lines = recipeLines(r) || []; if (!lines.length) continue;
+    const tot = lines.reduce((a, L) => a + (L.hdr ? 0 : lineG(L) || 0), 0) || 1;
+    let s = 0; const used = [];
+    for (const it of items) {
+      const L = lines.find(x => ideaMatch(it, x)); if (!L) continue;
+      const g = lineG(L); const main = g ? g / tot >= 0.12 : /\d/.test(L.t || '') && !L.qb;
+      const rare = it.generic ? 1.3 : Math.max(0.25, Math.min(1.4, 1.5 - 4 * (df[it.key] || 0) / N)); // cipolla, aglio, olio: quasi niente
+      const dl = it.p.exp ? dayDiff(t0, it.p.exp) : 99;
+      s += (main ? 2 : 0.5) * rare * (dl <= 3 ? 1.6 : dl <= 7 ? 1.2 : 1); used.push(it.n);
+    }
+    if (!used.length || s < 0.6) continue;
+    s += (r.fav ? 0.4 : 0) + (r.nut ? 0.2 : 0) - seasonSoft(r, t0) * 0.5 - (seasonHardOk(r, t0) ? 0 : 1) + Math.random() * 0.3;
+    out.push({ r, s, used: [...new Set(used)] });
+  }
+  return out.sort((a, b) => b.s - a.s).slice(0, limit);
+}
+function ideasSheet(pitems, title) {
+  const rs = recipesUsing(pitems); const names = [...new Set(pitems.map(p => ideaItem(p).n))];
+  sheet(`<h3>${esc(title || 'Idee')}</h3><p class="sub">Ricette del tuo ricettario con ${esc(names.slice(0, 5).join(', '))}${names.length > 5 ? '…' : ''}: prima quelle dove sono ingredienti principali.</p><div class="alts">${rs.length ? rs.map(({ r, used }) => { const v = r.nut ? recipeVals(r) : null; return `<button class="row rr" data-a="recipe" data-id="${esc(r.id)}">${thumb(r, 'th sm')}<span><b>${esc(r.title)}</b><small>${v ? fmt(v.k) + ' cal · P ' + fmt(v.P) + ' g · ' : ''}${r.min}'${pitems.length > 1 ? ' · usa ' + esc(used.join(', ')) : ''}</small></span></button>`; }).join('') : '<p class="empty">Nessuna ricetta del ricettario usa questo ingrediente.</p>'}</div>`);
 }
 function pantryItemSheet(id) {
   const p = S.pantry.find(x => x.id === id); if (!p) return;
@@ -1894,7 +1928,7 @@ function pantryItemSheet(id) {
   <label class="full">Dove<select name="loc">${Object.entries(LOC_LABEL).map(([v, l]) => `<option value="${v}" ${p.loc === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <label class="full">Da usare entro<input name="exp" type="date" value="${p.exp || ''}"></label>
   <button class="btn full" type="submit">Salva</button></form>
-  <div class="menu">${p.key ? `<button data-a="pidea" data-id="${p.id}">Idee con ${esc(p.n.toLowerCase())}</button>` : ''}<button class="danger" data-a="pused" data-id="${p.id}">Finito, toglilo</button></div>`);
+  <div class="menu">${p.key || p.n ? `<button data-a="pidea" data-id="${p.id}">Idee con ${esc(p.n.toLowerCase())}</button>` : ''}<button class="danger" data-a="pused" data-id="${p.id}">Finito, toglilo</button></div>`);
 }
 function shopItemSheet(id) {
   const it = (S.shop.items || []).find(x => x.id === id); if (!it) return;
@@ -4272,7 +4306,7 @@ function viewWelcome() {
 }
 
 /* ===== Avvio, disegno delle schermate, gestione dei tocchi ===== */
-const APP_VERSION = '1.9.2';
+const APP_VERSION = '1.9.3';
 const TABS = [['oggi', 'Diario'], ['ricette', 'Ricette'], ['spesa', 'Spesa'], ['progresso', 'Progresso']];
 function viewTab(t) { if (t === 'piano') { S.tab = 'oggi'; S.diaryView = 'settimana'; } return t === 'piano' || (t === 'oggi' && S.diaryView === 'settimana') ? viewPiano() : t === 'ricette' ? viewRicette() : t === 'spesa' ? viewSpesa() : t === 'progresso' ? viewProgresso() : viewOggi(); }
 function viewPage(p) {
@@ -4474,9 +4508,9 @@ const A = {
   ssub: d => { const it = S.shop.items.find(x => x.id === d.id); if (!it || !it.alt) return; S.shop.items = S.shop.items.filter(x => x !== it); (S.shop.have = S.shop.have || []).push({ n: it.n + ' → ' + it.alt.n, q: it.need, u: 'g', recs: it.recs }); save.shop(); render(); toast(`Per ${it.recs[0] || it.n} usi ${it.alt.n}`); },
   pmerge: d => mergeScraps(d.g), pscrapideas: () => scrapIdeasSheet(),
   pused: d => { const p = S.pantry.find(x => x.id === d.id); if (!p) return; S.pantry = S.pantry.filter(x => x !== p); save.pantry(); closeSheet(); render(); toast(p.n + ' tolto dalla dispensa', { label: 'Annulla', fn: () => { S.pantry.push(p); save.pantry(); render(); } }); },
-  pideas: () => { const { soon } = pantryGroups(); ideasSheet([...new Set(soon.map(p => p.key).filter(Boolean))], 'Da usare presto'); },
-  pideasall: () => { const ks = [...new Set(S.pantry.filter(p => !p.base && p.loc !== 'freezer').map(p => p.key).filter(Boolean))]; ideasSheet(ks, 'Con quello che hai'); },
-  pidea: d => { const p = S.pantry.find(x => x.id === d.id); if (p) ideasSheet([p.key], 'Idee con ' + p.n.toLowerCase()); },
+  pideas: () => { const { soon } = pantryGroups(); ideasSheet(soon, 'Da usare presto'); },
+  pideasall: () => { ideasSheet(S.pantry.filter(p => !p.base && p.loc !== 'freezer'), 'Con quello che hai'); },
+  pidea: d => { const p = S.pantry.find(x => x.id === d.id); if (p) ideasSheet([p], 'Idee con ' + p.n.toLowerCase()); },
   pempty: (d, el) => { if (!confirmTap(el, 'Tocca di nuovo per svuotare')) return; S.pantry = []; save.pantry(); closeSheet(); render(); },
   msk: d => { S.ms[d.f] = d.v; if (S.ms.to < S.ms.from) S.ms.to = S.ms.from; refreshSheet(() => mkShopSheet()); },
   msok: () => { S.ms.pantry = $('#mspan').checked; const n = makeShop(S.ms.from, S.ms.to, S.ms.pantry); closeSheet(); S.shopTab = 'lista'; setTab('spesa'); toast(n ? `${n} articoli da comprare` : 'Non manca niente: hai già tutto'); },
@@ -4651,5 +4685,5 @@ async function boot() {
 }
 boot();
 
-window.__cdc = { version: APP_VERSION, macroGoal, isSfizio, balanceScore, seasonHardOk, seasonSoft, calcSeasons, autoCats, migrateCats, macroDay, sweetPool, planCtx0, scoreRecipe, mainPool, offSeason, seasonAlts, recipeOffShare, STAGIONI, monthOf, pvLines, pvState, pvPer, cleanIngrLines, stripEmoji, joinStepLines, weekText, impDraft, impField, impStart, putawaySheet, shopCheck, dishPV, dishLines, recipeLines, dishCook, itemPan, dishCopy, dishMove, dishDelete, pendingCook, migrate17, activeItems, dayTotals, itemVals, needsFor, itemTakeLines, cookPortions, genUndo, dishSync, dishSetQ, dishMat, leftoverAdd, findPlanItem, leftoversOf, ocrClean, planItemSheet, reminderSheet, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar, realServ, portionCheck, ingredientEntries, logDish, cookPortions, famOf, ingProduct, recipeVals, needsFor, tuneDay, famRef, plateGrams, gPerPortion, findPlanItem, pantryPreview, foodTakeLine, consumePantry, setVar, scanVariant, NUTRI };
+window.__cdc = { version: APP_VERSION, recipesUsing, ideaItem, ideasSheet, macroGoal, isSfizio, balanceScore, seasonHardOk, seasonSoft, calcSeasons, autoCats, migrateCats, macroDay, sweetPool, planCtx0, scoreRecipe, mainPool, offSeason, seasonAlts, recipeOffShare, STAGIONI, monthOf, pvLines, pvState, pvPer, cleanIngrLines, stripEmoji, joinStepLines, weekText, impDraft, impField, impStart, putawaySheet, shopCheck, dishPV, dishLines, recipeLines, dishCook, itemPan, dishCopy, dishMove, dishDelete, pendingCook, migrate17, activeItems, dayTotals, itemVals, needsFor, itemTakeLines, cookPortions, genUndo, dishSync, dishSetQ, dishMat, leftoverAdd, findPlanItem, leftoversOf, ocrClean, planItemSheet, reminderSheet, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar, realServ, portionCheck, ingredientEntries, logDish, cookPortions, famOf, ingProduct, recipeVals, needsFor, tuneDay, famRef, plateGrams, gPerPortion, findPlanItem, pantryPreview, foodTakeLine, consumePantry, setVar, scanVariant, NUTRI };
 })();
