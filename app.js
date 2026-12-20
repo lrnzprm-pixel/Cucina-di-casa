@@ -1,4 +1,4 @@
-/* Cucina di casa 1.9.3 */
+/* Cucina di casa 1.9.5 */
 (function () {
 'use strict';
 /* Cucina di casa: lettura degli ingredienti (quantità, nome, reparto) e stima di kcal e macro.
@@ -136,6 +136,7 @@ const NUTRI = (function () {
     ['branzin|orata|spigola', 'Branzino', 'P', 100, 19, 0, 3, 250, 1, 'frigo'],
     ['salmon', 'Salmone', 'P', 185, 18.4, 1.0, 12.0, 0, 1, 'frigo'],
     ['tonno fresco', 'Tonno fresco', 'P', 110, 23, 0, 1, 0, 1, 'frigo'],
+    ['tonno (in scatola |sgocciolato )?al naturale|tonno naturale', 'Tonno al naturale', 'K', 103, 24.0, 0, 0.8, 0, 730, 'dispensa'],
     ['tonno|tuna', 'Tonno in scatola', 'K', 192, 25.2, 0, 10.1, 0, 730, 'dispensa'],
     ['sgombr\\w*\\s+(?:sott.?olio|all.?olio|in olio|in scatola|in salamoia)', 'Sgombro in scatola', 'K', 177, 19.3, 0, 11.1, 0, 730, 'dispensa'],
     ['sgombr', 'Sgombro', 'P', 170, 17.0, 0.5, 11.1, 150, 1, 'frigo'],
@@ -197,7 +198,7 @@ const NUTRI = (function () {
     ['zenzero|ginger', 'Zenzero', 'V', 0, 0, 0, 0, 0, 21, 'frigo'],
     ['limon|lemon', 'Limoni', 'V', 0, 0, 0, 0, 0, 21, 'frigo'],
     ['\\blime\\b', 'Lime', 'V', 0, 0, 0, 0, 0, 21, 'frigo'],
-    ['prezzemol|basilic|coriandol|aneto|menta|\\bmeta\\b|maggiorana|erbe aromatiche|erbe fresche', 'Erbe fresche', 'V', 0, 0, 0, 0, 0, 5, 'frigo'],
+    ['prezzemol|basilic|coriandol|aneto|menta|maggiorana|erbe aromatiche|erbe fresche', 'Erbe fresche', 'V', 0, 0, 0, 0, 0, 5, 'frigo'],
     ['rosmarin|salvia|timo|alloro|ginepro', 'Erbe aromatiche', 'V', 0, 0, 0, 0, 0, 14, 'frigo', 1],
     // frutta
     ['succo di limone|succo di lime', 'Limoni', 'V', 0, 0, 0, 0, 0, 21, 'frigo'],
@@ -254,6 +255,10 @@ const NUTRI = (function () {
     ['acqua|water|ghiaccio', 'Acqua', 'W', 0, 0, 0, 0, 0, 0, 'dispensa', 1]
   ];
   const FOODS = T.map((r, i) => ({ i, rx: new RegExp(r[0], 'i'), n: r[1], a: A[r[2]], k: r[3], P: r[4], C: r[5], F: r[6], pw: r[7], d: r[8], loc: r[9], base: !!r[10] }));
+  /* ricerca per nome: alcune righe condividono il nome (tuorlo/uova, riso cotto/riso, noce di burro/burro).
+     Vale l'ultima, che è la voce generica: scadenza, posto e peso del pezzo sono quelli del prodotto che compri. */
+  const BY_NAME = new Map(); for (const f of FOODS) BY_NAME.set(f.n, f);
+  const byName = n => BY_NAME.get(n);
   const UNITS = [
     [/^(kg|chilogramm\w*)\.?/i, 'g', 1000], [/^(g|gr|grammi|grammo|gram|grams|grm)\.?(?=\s|$|\d|[^a-zà-ù])/i, 'g', 1],
     [/^(ml|millilitri)\.?/i, 'ml', 1], [/^cl\b\.?/i, 'ml', 10], [/^dl\b\.?/i, 'ml', 100], [/^(l|litr[oi]|liter\w*)\b\.?/i, 'ml', 1000],
@@ -272,7 +277,7 @@ const NUTRI = (function () {
   const SPOON = { Burro: 10, Parmigiano: 6, Pecorino: 6, Formaggio: 6, Pangrattato: 8, Farina: 10, 'Farina di mais': 10, 'Farina di ceci': 10, 'Amido di mais': 8, Zucchero: 12, 'Zucchero a velo': 8,
     'Cacao amaro': 8, Miele: 20, Marmellata: 20, "Burro d'arachidi": 16, Tahina: 15, 'Concentrato di pomodoro': 15, Maionese: 15, Senape: 10, 'Salsa di soia': 15, Mandorle: 8, Semi: 8, 'Semi di sesamo': 8,
     Uvetta: 12, Pinoli: 10, Yogurt: 15, 'Yogurt greco': 15, Panna: 15, 'Panna fresca': 15, Latte: 15, 'Latte intero': 15, Ricotta: 20, Mascarpone: 20, "Fiocchi d'avena": 8, Riso: 15, 'Cous cous': 12 };
-  const NUMW = { un: 1, uno: 1, una: 1, "un'": 1, mezzo: 0.5, mezza: 0.5, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, otto: 8, dieci: 10, qualche: 2, alcuni: 3, alcune: 3 };
+  const NUMW = { un: 1, uno: 1, una: 1, "un'": 1, mezzo: 0.5, mezza: 0.5, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10, meta: 0.5, 'metà': 0.5, qualche: 2, alcuni: 3, alcune: 3 };
   const FR = { '½': 0.5, '⅓': 1 / 3, '¼': 0.25, '¾': 0.75, '⅔': 2 / 3 };
   function num(s) {
     s = s.trim();
@@ -285,8 +290,8 @@ const NUTRI = (function () {
       if (m[4]) a = a / (+m[4]);
       return [a, s.slice(m[0].length)];
     }
-    m = s.match(/^(un'|un|uno|una|mezzo|mezza|due|tre|quattro|cinque|sei|otto|dieci|qualche|alcuni|alcune)\b/i);
-    if (m) return [NUMW[m[1].toLowerCase()], s.slice(m[0].length)];
+    m = s.match(/^(?:(un'|un|uno|una|mezzo|mezza|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|qualche|alcuni|alcune)\b|(metà|meta)(?=\s))/i);
+    if (m) return [NUMW[(m[1] || m[2]).toLowerCase()], s.slice(m[0].length)];
     return [null, s];
   }
   function food(s) {
@@ -367,7 +372,7 @@ const NUTRI = (function () {
     for (const l of lines) {
       const p = parse(l, sv); if (p.hdr) continue;
       if (!p.key) { cal++; continue; }
-      const z = FOODS.find(x => x.n === p.key);
+      const z = byName(p.key);
       if (z && z.k > 0) { cal++; if (p.q !== null || /Olio|Parmigiano|Pecorino/.test(p.key)) withq++; }
       if (p.m) for (let i = 0; i < 4; i++) tot[i] += p.m[i];
     }
@@ -384,7 +389,7 @@ const NUTRI = (function () {
     for (const l of lines) {
       const p = parse(l, sv); if (p.hdr || !p.key) { if (!p.hdr) cal++; continue; }
       keys.add(p.key);
-      const z = FOODS.find(x => x.n === p.key);
+      const z = byName(p.key);
       if (z && z.k > 0) { cal++; if (p.q !== null || /Olio|Parmigiano|Pecorino/.test(p.key)) withq++; }
       if (p.m) for (let i = 0; i < 4; i++) tot[i] += p.m[i];
       for (const g in GROUP) if (GROUP[g].test(p.key) && p.m) gp[g] = (gp[g] || 0) + p.m[1];
@@ -396,8 +401,8 @@ const NUTRI = (function () {
     if (best < 8) prot = 'vegetale';
     return { m: tot.map(x => Math.round(x / sv)), cov: cal ? withq / cal : 0, prot, veg: Math.round(veg / sv), per: [...per], keys: [...keys] };
   }
-  function shelf(key) { const z = FOODS.find(x => x.n === key); return z ? { d: z.d, loc: z.loc, a: z.a, base: z.base } : { d: 7, loc: 'dispensa', a: A.X, base: false }; }
-  return { parse, estimate, analyze, food, shelf, AISLES: Object.values(A), FOODS };
+  function shelf(key) { const z = byName(key); return z ? { d: z.d, loc: z.loc, a: z.a, base: z.base } : { d: 7, loc: 'dispensa', a: A.X, base: false }; }
+  return { parse, estimate, analyze, food, shelf, byName, AISLES: Object.values(A), FOODS };
 })();
 
 
@@ -632,26 +637,39 @@ async function loadAll() {
   S.hasData = !!kv.imported;
   reindex();
 }
+/* Importa un backup. Prima preparo e controllo tutto in memoria: se qualcosa va storto i dati del telefono restano come sono.
+   Poi scrivo sopra quelli vecchi (mai una fase con l'archivio vuoto) e solo alla fine tolgo i giorni e le foto che il backup non ha. */
 async function importPack(pack, mode) {
   if (!pack || pack.app !== 'cucina-di-casa') throw new Error('Questo file non è un archivio di Cucina di casa.');
-  if (mode === 'replace') await Store.clear();
-  S.settings = Object.assign(clone(DEF_SETTINGS), pack.settings || {});
-  if (!(pack.settings && pack.settings.schedule)) S.settings.schedule = defaultSchedule(S.settings.habits);
-  S.weeks = pack.weeks || {}; S.stats = pack.stats || { rej: {}, pick: {} };
-  S.foods = pack.foods || [];
-  S.meals = pack.meals || [];
-  const recs = (pack.recipes || []).map(r => prepRecipe(r));
-  S.recipes = mergeCore(recs);
-  S.plan = pack.plan || {}; S.shop = pack.shop || { items: [] }; S.pantry = pack.pantry || [];
-  S.days = pack.days || {};
-  migratePortions(); migrateNut(); migrate17();
-  reindex();
+  const obj = x => x && typeof x === 'object' && !Array.isArray(x), arr = x => Array.isArray(x);
+  for (const [k, ok] of [['recipes', arr], ['foods', arr], ['meals', arr], ['pantry', arr], ['days', obj], ['plan', obj], ['img', obj], ['settings', obj]])
+    if (pack[k] != null && !ok(pack[k])) throw new Error('Il file è rovinato (' + k + '): non ho cambiato niente.');
+  const KEYS = ['settings', 'weeks', 'stats', 'foods', 'meals', 'recipes', 'plan', 'shop', 'pantry', 'days', 'rmap', 'fmap', 'mmap'];
+  const old = {}; for (const k of KEYS) old[k] = S[k];
+  try {
+    S.settings = Object.assign(clone(DEF_SETTINGS), pack.settings || {});
+    if (!(pack.settings && pack.settings.schedule)) S.settings.schedule = defaultSchedule(S.settings.habits);
+    S.weeks = pack.weeks || {}; S.stats = pack.stats || { rej: {}, pick: {} };
+    S.foods = pack.foods || []; S.meals = pack.meals || [];
+    S.recipes = mergeCore((pack.recipes || []).map(r => prepRecipe(r)));
+    S.plan = pack.plan || {}; S.shop = pack.shop || { items: [] }; S.pantry = pack.pantry || [];
+    S.days = pack.days || {};
+    migratePortions(); migrateNut(); migrate17();
+    reindex();
+  } catch (e) { for (const k of KEYS) S[k] = old[k]; throw new Error('Il file non si legge bene: non ho cambiato niente.'); }
+  for (const id in Saver.g) { clearTimeout(Saver.t[id]); delete Saver.g[id]; delete Saver.t[id]; } // niente salvataggi in sospeso dei dati vecchi
   await Store.put('kv', 'settings', S.settings); await Store.put('kv', 'foods', S.foods); await Store.put('kv', 'meals', S.meals);
   await Store.put('kv', 'recipes', S.recipes.filter(r => r.origin !== 'core' || r.edited));
   await Store.put('kv', 'plan', S.plan); await Store.put('kv', 'shop', S.shop); await Store.put('kv', 'pantry', S.pantry);
   await Store.put('kv', 'weeks', S.weeks); await Store.put('kv', 'stats', S.stats);
   for (const k in S.days) await Store.put('days', k, S.days[k]);
-  for (const n in pack.img || {}) await putImg(n, pack.img[n]);
+  for (const n in pack.img || {}) await Store.put('img', n, pack.img[n]);
+  if (mode === 'replace') {
+    const oldDays = await Store.all('days'); for (const k in oldDays) if (!(k in S.days)) await Store.del('days', k);
+    const oldImg = await Store.all('img'); for (const n in oldImg) if (!(n in (pack.img || {}))) await Store.del('img', n);
+  }
+  for (const n in S.imgURL) { try { URL.revokeObjectURL(S.imgURL[n]); } catch (e) { } }
+  S.imgURL = {}; S.imgs = await Store.all('img');
   await Store.put('kv', 'imported', new Date().toISOString());
   S.hasData = true;
 }
@@ -1017,7 +1035,11 @@ async function getDetector() {
   try { if ('BarcodeDetector' in window) { const fm = await BarcodeDetector.getSupportedFormats(); if (fm.includes('ean_13')) return new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'].filter(x => fm.includes(x)) }); } } catch (e) { }
   return null;
 }
-function loadScript(src) { return new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('script')); document.head.appendChild(s); }); }
+const LOADING = {};
+function loadScript(src) { // un tentativo fallito (offline) non deve lasciare il tag: la volta dopo riprova davvero
+  if (LOADING[src]) return LOADING[src];
+  return LOADING[src] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => { s.remove(); delete LOADING[src]; rej(new Error('script')); }; document.head.appendChild(s); });
+}
 async function zxing() { if (!window.ZXing) await loadScript('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'); const Z = window.ZXing; const r = new Z.MultiFormatReader(); const h = new Map(); h.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E]); h.set(Z.DecodeHintType.TRY_HARDER, true); r.setHints(h); return c => { try { return r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c)))).getText(); } catch (e) { return null; } }; }
 function scanMsg(t) { const e = $('#scanmsg'); if (e) e.textContent = t; }
 async function startScan() {
@@ -1259,7 +1281,7 @@ function alternatives(dk, m, it) {
   const r0 = S.rmap[it.ref]; const wk = monday(dk); const side = it.side || (r0 && (r0.courses || []).includes('Contorno') && !isMain(r0));
   const pool = side ? sidePool(wk) : it.cook === 'fuori' ? S.recipes.filter(r => r.takeaway && r.nut) : mainPool(wk);
   const ctx = planCtx0(wk); ctx.wd = (k2d(dk).getDay() + 6) % 7;
-  for (let i = 0; i < 7; i++) { const d = S.plan[addD(wk, i)]; if (d) for (const [mm] of MEALS) for (const x of d[mm] || []) if (x.t === 'recipe' && x.id !== it.id && x.cook !== 'avanzo') { const r = S.rmap[x.ref]; if (r) { ctx.used.add(r.id); ctx.counts[r.prot] = (ctx.counts[r.prot] || 0) + 1; addPer(ctx, r, i); } } }
+  for (let i = 0; i < 7; i++) { const d = S.plan[addD(wk, i)]; if (d) for (const [mm] of MEALS) for (const x of d[mm] || []) { if (x.id !== it.id && x.t !== 'meal' && (isActive(x) || x.done)) itemGroups(x, ctx.grp); if (x.t === 'recipe' && x.id !== it.id && x.cook !== 'avanzo') { const r = S.rmap[x.ref]; if (r) { ctx.used.add(r.id); ctx.counts[r.prot] = (ctx.counts[r.prot] || 0) + 1; addPer(ctx, r, i); } } } }
   const v = (weekSched(wk)[k2d(dk).getDay()] || {})[m]; ctx.avail = v === 'avanzo' ? 20 : (+v || 60);
   return pool.map(r => [r, scoreRecipe(r, ctx) - Math.random() * 1.2]).filter(x => x[1] > -500 && x[0].id !== it.ref).sort((a, b) => b[1] - a[1]).slice(0, 14).map(x => x[0]);
 }
@@ -1621,7 +1643,7 @@ function foodShelf(f) {
   const z = NUTRI.food(f.n + ' ' + (f.b || ''));
   return z ? { key: null, a: z.a, d: z.d, loc: z.loc, base: false } : { key: null, a: 'Altro', d: 14, loc: 'dispensa', base: false };
 }
-function pieceW(key) { const z = key && NUTRI.FOODS.find(x => x.n === key); return z && z.pw ? z.pw : 0; }
+function pieceW(key) { const z = key && NUTRI.byName(key); return z && z.pw ? z.pw : 0; }
 
 /* ---------- cosa serve per un intervallo di giorni del piano ---------- */
 function shopAcc() { return {}; }
@@ -1862,9 +1884,15 @@ function pantryGroups() {
   soon.sort(s); forgot.sort(s); for (const k in byLoc) byLoc[k].sort(s);
   return { soon, forgot, byLoc, pk, scraps };
 }
-function pantryRow(p, pk) {
+/* reparto di un articolo in dispensa: quello salvato, altrimenti dal nome (come nella lista della spesa) */
+function panAisle(p) {
+  if (p.a && p.a !== 'Altro' && NUTRI.AISLES.includes(p.a)) return p.a;
+  const L = p.n ? NUTRI.parse(p.n, 1) : null; if (L && L.a && L.a !== 'Altro') return L.a;
+  const sh = p.key ? NUTRI.shelf(p.key) : null; return sh && sh.a ? sh.a : 'Altro';
+}
+function pantryRow(p, pk, showLoc) {
   const dl = p.exp ? dayDiff(today(), p.exp) : 99; const planned = pk && pk.has(p.fid ? 'f:' + p.fid : 'k:' + p.key);
-  return `<div class="si pan"><button class="sn" data-a="pitem" data-id="${p.id}"><span>${p.q != null ? `<b>${esc(qtyText(p.q, p.u))}</b> ` : ''}${esc(p.n)}</span><small class="${dl <= 1 ? 'hot' : dl <= 3 ? 'warm' : ''}">${esc(expText(p.exp))}${planned ? ' · nel piano' : ''}${p.opened ? ' · aperto ' + (p.opened === today() ? 'oggi' : dLabel(p.opened).toLowerCase()) : p.added ? ' · preso ' + (p.added === today() ? 'oggi' : dLabel(p.added).toLowerCase()) : ''}</small></button><button class="pillo" data-a="pused" data-id="${p.id}">Finito</button></div>`;
+  return `<div class="si pan"><button class="sn" data-a="pitem" data-id="${p.id}"><span>${p.q != null ? `<b>${esc(qtyText(p.q, p.u))}</b> ` : ''}${esc(p.n)}</span><small class="${dl <= 1 ? 'hot' : dl <= 3 ? 'warm' : ''}">${showLoc && p.loc && p.loc !== 'dispensa' ? esc(LOC_LABEL[p.loc] || p.loc) + ' · ' : ''}${esc(expText(p.exp))}${planned ? ' · nel piano' : ''}${p.opened ? ' · aperto ' + (p.opened === today() ? 'oggi' : dLabel(p.opened).toLowerCase()) : p.added ? ' · preso ' + (p.added === today() ? 'oggi' : dLabel(p.added).toLowerCase()) : ''}</small></button><button class="pillo" data-a="pused" data-id="${p.id}">Finito</button></div>`;
 }
 function pantryHtml() {
   let h = `<form class="addline" data-f="panadd"><input name="t" placeholder="Aggiungi, es. 500 g ricotta" autocomplete="off" enterkeyhint="done"><button class="ib acc" aria-label="Aggiungi">${IC.plus}</button><button type="button" class="ib acc" data-a="pscan" aria-label="Scansiona il codice a barre">${IC.barcode}</button></form>`;
@@ -1873,7 +1901,16 @@ function pantryHtml() {
   if (soon.length) h += `<h3 class="aisle hot">Da usare presto</h3><div class="card sl">${soon.map(p => pantryRow(p, pk)).join('')}</div>${soon.some(p => !pk.has(p.fid ? 'f:' + p.fid : 'k:' + p.key)) ? `<button class="card online" data-a="pideas"><span class="ai">${IC.ricette}</span><span><b>Idee per non buttare niente</b><small>Ricette con quello che sta per scadere</small></span></button>` : ''}`;
   if (forgot.length) h += `<h3 class="aisle warm">Te ne sei dimenticato?</h3><p class="sub">In casa da più di 10 giorni e non previsti nel piano.</p><div class="card sl">${forgot.map(p => pantryRow(p, pk)).join('')}</div>`;
   if (scraps.length) h += scrapsHtml(scraps);
-  for (const l of ['frigo', 'freezer', 'dispensa']) if (byLoc[l].length) h += `<h3 class="aisle">${LOC_LABEL[l]}</h3><div class="card sl">${byLoc[l].map(p => pantryRow(p, pk)).join('')}</div>`;
+  const by = S.settings.panBy === 'loc' ? 'loc' : 'rep';
+  const rest = byLoc.frigo.length + byLoc.freezer.length + byLoc.dispensa.length;
+  if (rest) h += `<div class="seg panby">${[['rep', 'Per reparto'], ['loc', 'Frigo, freezer, dispensa']].map(([k, l]) => `<button class="${by === k ? 'on' : ''}" data-a="panby" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (by === 'loc') { for (const l of ['frigo', 'freezer', 'dispensa']) if (byLoc[l].length) h += `<h3 class="aisle">${LOC_LABEL[l]}</h3><div class="card sl">${byLoc[l].map(p => pantryRow(p, pk)).join('')}</div>`; }
+  else {
+    const all = byLoc.frigo.concat(byLoc.freezer, byLoc.dispensa); const g = {};
+    for (const p of all) (g[panAisle(p)] = g[panAisle(p)] || []).push(p);
+    const s = (a, b) => (a.exp || '9').localeCompare(b.exp || '9');
+    for (const a of NUTRI.AISLES) if (g[a]) h += `<h3 class="aisle">${esc(a)}</h3><div class="card sl">${g[a].sort(s).map(p => pantryRow(p, pk, true)).join('')}</div>`;
+  }
   return h;
 }
 /* Idee con quello che hai: conta cosa usi davvero.
@@ -2045,7 +2082,7 @@ const PACKS = [
   [k => k === 'Pomodori pelati', 400, 'g', 'barattolo', 'da 400 g', 4],
   [k => k === 'Passata di pomodoro', 700, 'g', 'bottiglia', 'da 700 g', 5],
   [k => k === 'Concentrato di pomodoro', 130, 'g', 'tubetto', 'da 130 g', 30],
-  [k => k === 'Tonno in scatola', 55, 'g', 'scatoletta', 'da 80 g (55 g sgocciolato)', 1],
+  [k => k === 'Tonno in scatola' || k === 'Tonno al naturale', 55, 'g', 'scatoletta', 'da 80 g (55 g sgocciolato)', 1],
   [k => k === 'Mais', 140, 'g', 'scatoletta', 'da 160 g', 2],
   [k => k === 'Latte', 1000, 'ml', 'bottiglia', 'da 1 litro', 4],
   [k => k === 'Panna', 200, 'ml', 'confezione', 'da 200 ml', 3],
@@ -2266,8 +2303,8 @@ function portionOf(key, aisle) {
   if (!key) return null;
   if (FRUIT_RX.test(key)) return ['frutta', 150];
   if (/^(Ceci secchi|Fagioli secchi|Lenticchie secche|Farina di ceci)/.test(key)) return ['legumi', 50];
-  if (/^(Ceci|Fagioli(?!ni)|Lenticchie|Piselli|Fave|Edamame|Hummus|Tofu|Tempeh)/.test(key)) return ['legumi', 150];
-  if (/^(Tonno in scatola|Acciughe sott)/.test(key)) return ['pesce', 50];
+  if (/^(Ceci|Fagioli(?!ni)|Lenticchie|Piselli|Fave|Edamame|Hummus|Tofu|Tempeh|Seitan)/.test(key)) return ['legumi', 150];
+  if (/^(Tonno in scatola|Tonno al naturale|Acciughe sott)/.test(key)) return ['pesce', 50];
   if (aisle === 'Pesce' || /^Tonno fresco/.test(key)) return ['pesce', 150];
   if (/^(Pollo|Cosce di pollo|Tacchino|Coniglio)/.test(key)) return ['carneB', 100];
   if (/^(Manzo|Maiale|Agnello|Macinato|Salsiccia|Trippa|Fegato)/.test(key)) return ['carneR', 100];
@@ -2286,7 +2323,7 @@ function recipeGroups(r) {
   if (!r) return {};
   const rs = realServ(r); const sig = (r.ingr || []).join('\n') + '|' + r.servings + '|' + rs; const c = GRP_CACHE.get(r); if (c && c.sig === sig) return c.g;
   const g = {}; const sv = r.servings || 4;
-  for (const line of r.ingr || []) { const p = NUTRI.parse(line, sv); if (p.hdr || p.opt || !p.key || !p.g) continue; const pg = portionOf(p.key, p.a); if (pg) g[pg[0]] = (g[pg[0]] || 0) + p.g / rs / pg[1]; }
+  for (const line of r.ingr || []) { const p = NUTRI.parse(line, sv); if (p.hdr || p.opt || !p.key || !p.g) continue; const pg = portionOf(p.key, p.a); if (pg) g[pg[0]] = (g[pg[0]] || 0) + p.g * (p.ep || 1) / rs / pg[1]; }
   GRP_CACHE.set(r, { sig, g }); return g;
 }
 /* gruppo di un alimento del diario: quello scelto da te, altrimenti dedotto dal nome */
@@ -2650,11 +2687,12 @@ function entryToItem(e) {
   if (e.kind === 'recipe') return Object.assign(b, { t: 'recipe', ref: e.ref });
   return Object.assign(b, { t: 'quick', n: e.n, v: clone(e.v), f: 1 });
 }
+const MOVE_TO = { colazione: 'pranzo', snack: 'cena', pranzo: 'cena', cena: 'pranzo' };
 function copySheet(mode, m) {
-  if (!S.cp || S.cp.mode !== mode || S.cp.m !== m || S.cp.base !== S.day) S.cp = { mode, m, base: S.day, meal: m, day: addD(S.day, mode === 'from' ? -1 : 1), other: false };
+  if (!S.cp || S.cp.mode !== mode || S.cp.m !== m || S.cp.base !== S.day) S.cp = { mode, m, base: S.day, meal: mode === 'move' ? MOVE_TO[m] : m, day: mode === 'move' ? S.day : addD(S.day, mode === 'from' ? -1 : 1), other: false }; // sposta: di solito pranzo ↔ cena dello stesso giorno
   const cp = S.cp; const from = mode === 'from';
-  const days = from ? [0, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0, -1, -2, -3, -4, -5, -6, -7];
-  const opts = days.map(i => addD(S.day, i)).map(k => `<option value="${k}" ${!cp.other && cp.day === k ? 'selected' : ''}>${esc(relDay(k))}</option>`).join('') + `<option value="altro" ${cp.other ? 'selected' : ''}>Un altro giorno…</option>`;
+  const days = from ? [0, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, -1, -2, -3, -4, -5, -6, -7]; // lo stesso giorno in cima
+  const opts = days.map(i => addD(S.day, i)).map(k => `<option value="${k}" ${!cp.other && cp.day === k ? 'selected' : ''}>${esc(k === S.day && !from ? 'Stesso giorno (' + relDay(k).toLowerCase() + ')' : relDay(k))}</option>`).join('') + `<option value="altro" ${cp.other ? 'selected' : ''}>Un altro giorno…</option>`;
   const sk = from ? cp.day : S.day, sm = from ? cp.meal : m;
   const ents = (S.days[sk] || {})[sm] || []; const items = activeItems(sk, sm);
   const same = cp.day === S.day && cp.meal === m; const tot = ents.reduce((a, e) => a + (e.v ? e.v.k : 0), 0) + items.reduce((a, it) => a + itemVals(it).k, 0);
@@ -3446,7 +3484,7 @@ function planItemSheet(dk, m, id) {
       ${portionsBlock(dk, m, it)}
       ${r ? dishIngHtml(it) + dishTimesHtml(r) : '<p class="note">La ricetta non c\'è più.</p>'}
       <div class="lab">Cucinato</div>${dishCookHtml(it)}
-      <div class="menu"><button data-a="palt">Cambia piatto</button><button data-a="pmove">Sposta su un altro giorno</button><button data-a="pcopy">Copia su un altro giorno</button>${r ? `<button data-a="recipe" data-id="${esc(r.id)}">Apri la ricetta</button>` : ''}<button data-a="pcook" data-c="fuori">Non lo cucino: mangio fuori</button><button class="danger" data-a="pdel">Elimina</button></div>`);
+      <div class="menu"><button data-a="palt">Cambia piatto</button><button data-a="pmove">Sposta su un altro giorno o pasto</button><button data-a="pcopy">Copia su un altro giorno</button>${r ? `<button data-a="recipe" data-id="${esc(r.id)}">Apri la ricetta</button>` : ''}<button data-a="pcook" data-c="fuori">Non lo cucino: mangio fuori</button><button class="danger" data-a="pdel">Elimina</button></div>`);
     return;
   }
   // pasti salvati, alimenti, stime, pasti fuori
@@ -3455,7 +3493,7 @@ function planItemSheet(dk, m, id) {
   sheet(`<h3>${esc(itemName(it))}</h3><p class="sub">${where}${it.cook === 'fuori' ? ' · fuori o take away' : ''}</p>${vgrid(v)}
     <div class="lab">La tua porzione</div><div class="step"><button data-a="pf" data-d="-0.1" aria-label="Meno">−</button><b>×${fmt(it.f || 1, 2)}</b><button data-a="pf" data-d="0.1" aria-label="Più">+</button></div>
     ${it.cook === 'fuori' ? '<p class="sub">Non lo cucini e non va nella lista della spesa.</p>' : pan}
-    <div class="menu">${it.cook === 'fuori' ? `<button data-a="palt">Scegli un take away</button>${it.t === 'recipe' ? '<button data-a="pcook" data-c="tutti">Lo cucino io</button>' : ''}` : ''}${it.t === 'meal' && S.mmap[it.ref] ? `<button data-a="mealedit" data-id="${esc(it.ref)}">Modifica il pasto salvato</button>` : ''}<button data-a="pmove">Sposta su un altro giorno</button><button data-a="pcopy">Copia su un altro giorno</button><button class="danger" data-a="pdel">Elimina</button></div>`);
+    <div class="menu">${it.cook === 'fuori' ? `<button data-a="palt">Scegli un take away</button>${it.t === 'recipe' ? '<button data-a="pcook" data-c="tutti">Lo cucino io</button>' : ''}` : ''}${it.t === 'meal' && S.mmap[it.ref] ? `<button data-a="mealedit" data-id="${esc(it.ref)}">Modifica il pasto salvato</button>` : ''}<button data-a="pmove">Sposta su un altro giorno o pasto</button><button data-a="pcopy">Copia su un altro giorno</button><button class="danger" data-a="pdel">Elimina</button></div>`);
 }
 function reDish() { const c = S.pctx; if (!c) return; render(); refreshSheet(() => planItemSheet(c.dk, c.m, c.id)); }
 function dishQtyInput(el) {
@@ -4292,7 +4330,7 @@ async function doImport(file, sure) {
 }
 async function importNow(pack) {
   closeSheet(); S.ready = false; S.welcome = false; render(); $('#app').querySelector('p').textContent = 'Importo i tuoi dati…';
-  try { await importPack(pack, 'replace'); S.tab = 'oggi'; S.stack = []; S.day = today(); S.ready = true; render(); toast('Dati importati'); }
+  try { await importPack(pack, 'replace'); try { migrate(); } catch (e) { } S.tab = 'oggi'; S.stack = []; S.day = today(); S.ready = true; render(); toast('Dati importati'); }
   catch (e) { S.ready = true; S.welcome = !S.hasData; render(); toast(e && e.message ? e.message : 'Importazione non riuscita'); }
 }
 
@@ -4306,7 +4344,7 @@ function viewWelcome() {
 }
 
 /* ===== Avvio, disegno delle schermate, gestione dei tocchi ===== */
-const APP_VERSION = '1.9.3';
+const APP_VERSION = '1.9.5';
 const TABS = [['oggi', 'Diario'], ['ricette', 'Ricette'], ['spesa', 'Spesa'], ['progresso', 'Progresso']];
 function viewTab(t) { if (t === 'piano') { S.tab = 'oggi'; S.diaryView = 'settimana'; } return t === 'piano' || (t === 'oggi' && S.diaryView === 'settimana') ? viewPiano() : t === 'ricette' ? viewRicette() : t === 'spesa' ? viewSpesa() : t === 'progresso' ? viewProgresso() : viewOggi(); }
 function viewPage(p) {
@@ -4508,6 +4546,7 @@ const A = {
   ssub: d => { const it = S.shop.items.find(x => x.id === d.id); if (!it || !it.alt) return; S.shop.items = S.shop.items.filter(x => x !== it); (S.shop.have = S.shop.have || []).push({ n: it.n + ' → ' + it.alt.n, q: it.need, u: 'g', recs: it.recs }); save.shop(); render(); toast(`Per ${it.recs[0] || it.n} usi ${it.alt.n}`); },
   pmerge: d => mergeScraps(d.g), pscrapideas: () => scrapIdeasSheet(),
   pused: d => { const p = S.pantry.find(x => x.id === d.id); if (!p) return; S.pantry = S.pantry.filter(x => x !== p); save.pantry(); closeSheet(); render(); toast(p.n + ' tolto dalla dispensa', { label: 'Annulla', fn: () => { S.pantry.push(p); save.pantry(); render(); } }); },
+  panby: d => { S.settings.panBy = d.v; save.settings(); render(); },
   pideas: () => { const { soon } = pantryGroups(); ideasSheet(soon, 'Da usare presto'); },
   pideasall: () => { ideasSheet(S.pantry.filter(p => !p.base && p.loc !== 'freezer'), 'Con quello che hai'); },
   pidea: d => { const p = S.pantry.find(x => x.id === d.id); if (p) ideasSheet([p], 'Idee con ' + p.n.toLowerCase()); },
@@ -4659,6 +4698,10 @@ function migrate() {
   if (migratePortions()) { const t0 = today(); for (const dk in S.plan) if (dk >= t0) tuneDay(dk); save.plan(); S.pvNew = true; }
   if (migrate17()) S.v17New = true;
   if (!S.settings.cats19) { migrateCats(); S.settings.cats19 = 1; save.settings(); }
+  if (!S.settings.riso195) { // fino alla 1.9.4 il riso secco era trattato come riso cotto: frigo e 2 giorni
+    let n = 0; for (const x of S.pantry) if (x.key === 'Riso' && !/cott/i.test(x.n || '') && x.loc === 'frigo' && (!x.exp || !x.added || dayDiff(x.added, x.exp) <= 3)) { x.loc = 'dispensa'; x.exp = addD(x.added || today(), 365); n++; }
+    if (n) save.pantry(); S.settings.riso195 = 1; save.settings();
+  }
 }
 async function boot() {
   render();
@@ -4685,5 +4728,5 @@ async function boot() {
 }
 boot();
 
-window.__cdc = { version: APP_VERSION, recipesUsing, ideaItem, ideasSheet, macroGoal, isSfizio, balanceScore, seasonHardOk, seasonSoft, calcSeasons, autoCats, migrateCats, macroDay, sweetPool, planCtx0, scoreRecipe, mainPool, offSeason, seasonAlts, recipeOffShare, STAGIONI, monthOf, pvLines, pvState, pvPer, cleanIngrLines, stripEmoji, joinStepLines, weekText, impDraft, impField, impStart, putawaySheet, shopCheck, dishPV, dishLines, recipeLines, dishCook, itemPan, dishCopy, dishMove, dishDelete, pendingCook, migrate17, activeItems, dayTotals, itemVals, needsFor, itemTakeLines, cookPortions, genUndo, dishSync, dishSetQ, dishMat, leftoverAdd, findPlanItem, leftoversOf, ocrClean, planItemSheet, reminderSheet, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar, realServ, portionCheck, ingredientEntries, logDish, cookPortions, famOf, ingProduct, recipeVals, needsFor, tuneDay, famRef, plateGrams, gPerPortion, findPlanItem, pantryPreview, foodTakeLine, consumePantry, setVar, scanVariant, NUTRI };
+window.__cdc = { version: APP_VERSION, recipesUsing, ideaItem, ideasSheet, panAisle, copySheet, copyOk, pantryHtml, importPack, exportPack, alternatives, loadScript, pieceW, save, Store, migrate, macroGoal, isSfizio, balanceScore, seasonHardOk, seasonSoft, calcSeasons, autoCats, migrateCats, macroDay, sweetPool, planCtx0, scoreRecipe, mainPool, offSeason, seasonAlts, recipeOffShare, STAGIONI, monthOf, pvLines, pvState, pvPer, cleanIngrLines, stripEmoji, joinStepLines, weekText, impDraft, impField, impStart, putawaySheet, shopCheck, dishPV, dishLines, recipeLines, dishCook, itemPan, dishCopy, dishMove, dishDelete, pendingCook, migrate17, activeItems, dayTotals, itemVals, needsFor, itemTakeLines, cookPortions, genUndo, dishSync, dishSetQ, dishMat, leftoverAdd, findPlanItem, leftoversOf, ocrClean, planItemSheet, reminderSheet, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar, realServ, portionCheck, ingredientEntries, logDish, cookPortions, famOf, ingProduct, recipeVals, needsFor, tuneDay, famRef, plateGrams, gPerPortion, findPlanItem, pantryPreview, foodTakeLine, consumePantry, setVar, scanVariant, NUTRI };
 })();
