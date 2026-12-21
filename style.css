@@ -607,3 +607,34 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;cursor:p
 .menu button small{margin-left:auto;padding-left:12px;color:var(--muted);font-size:13px}
 .seasl{font-size:13px;color:var(--muted,#6b6b6b);margin:10px 0 4px}
 .seasl b{color:inherit;font-weight:600}
+/* 1.9.6: tre viste dei macro e percentuali dei pasti */
+.macro .mvh{display:flex;align-items:center;justify-content:space-between;margin:-2px 0 8px}
+.macro .mvh span{font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--blueink)}
+.macro .mvb{display:flex;align-items:center;gap:6px;height:34px;padding:0 10px 0 12px;border:1px solid var(--line2);border-radius:17px;background:var(--card2);color:var(--ink2);font-size:13px}
+.macro .mvb svg{width:16px;height:16px}
+.macro .mgrid{padding-right:0}
+.bar.tk{position:relative;overflow:visible}.bar.tk i{border-radius:4px}
+.bar.tk u{position:absolute;top:-3px;width:2px;height:14px;margin-left:-1px;border-radius:1px;background:var(--ink)}
+.mvdf{display:block;margin-top:6px;font-size:12px;color:var(--muted)}.mvdf.warn{color:var(--warm)}
+.mvn{margin:10px 0 0;font-size:12.5px;color:var(--muted)}
+.mt .mpl{display:block}.mt .mshare{font-weight:700;color:var(--blueink)}
+.mpbar{display:flex;gap:2px;height:6px;border-radius:3px;overflow:hidden;background:var(--line);margin:5px 0 3px;max-width:220px}
+.mpbar i{display:block;height:100%}.mpbar .c{background:var(--carb)}.mpbar .f{background:var(--fat)}.mpbar .p{background:var(--prot)}
+/* pasto veloce: valori a mano */
+.pvtb{display:block;width:100%;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit}
+.pvtb .mgrid4{display:grid}.pvtb .mgrid4>span{display:block}
+.pvtb b.udl{text-decoration:underline dotted var(--line2);text-underline-offset:5px;text-decoration-thickness:2px}
+.pvtb .pvk svg{width:15px;height:15px;color:var(--muted);align-self:center}
+.mgrid4.m3{grid-template-columns:repeat(3,1fr)}
+.pvtot.man{background:var(--warn-bg);border:1px solid var(--warm)}
+.pvtag{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.pvtag span{font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--warm)}
+.wrap.pv>.sub.warn{color:var(--warm)}
+.pvoff{opacity:.5}
+.pvm{display:flex;flex-direction:column;margin:6px 0 4px}
+.pvmr{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.pvml{flex:1;min-width:0}.pvml b{display:block;font-size:15px}.pvml small{display:block;font-size:12px;color:var(--muted)}.pvml small.warn{color:var(--warm)}
+.pvmr .stp{width:44px;height:44px;border-radius:50%;background:var(--blue2);color:var(--blueink);font-size:22px;font-weight:600;flex:none}
+.pvmi{display:flex;align-items:baseline;gap:3px;width:86px;justify-content:center}
+.pvmi input{width:58px;text-align:center;font-size:20px;font-weight:700;border:0;border-bottom:2px solid var(--line2);background:transparent;color:var(--ink);padding:2px 0}
+.pvmi span{font-size:12px;color:var(--muted)}

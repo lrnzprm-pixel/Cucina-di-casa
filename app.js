@@ -1,4 +1,4 @@
-/* Cucina di casa 1.9.5 */
+/* Cucina di casa 1.9.6 */
 (function () {
 'use strict';
 /* Cucina di casa: lettura degli ingredienti (quantità, nome, reparto) e stima di kcal e macro.
@@ -795,9 +795,9 @@ function viewOggi() {
     ${diarySeg('giorno')}
     <div class="wkstrip">${[0, 1, 2, 3, 4, 5, 6].map(i => { const dk = addD(wk, i); const d = k2d(dk); return `<button class="wd${dk === k ? ' on' : ''}${dk === today() ? ' td' : ''}" data-a="day" data-k="${dk}"><span>${GG[d.getDay()]}</span><b>${d.getDate()}</b><i class="${dayHas(dk) ? 'ok' : ''}">${dayHas(dk) ? IC.check : ''}</i></button>`; }).join('')}</div>
   </div></div><div class="wrap oggi">`;
-  h += `<section class="card calc"><div class="lab">Calorie</div><div class="crow"><div><b class="big">${fmt(tot.k)} cal</b><span class="of"> / ${fmt(g.k)}</span></div><div class="rem"><b>${fmt(Math.abs(remain))}</b> ${remain >= 0 ? 'in meno' : 'in più'}</div></div>${bar(tot.k, g.k, remain < 0 ? 'over' : 'blue')}</section>`;
+  h += `<section class="card calc"><div class="lab">Calorie</div><div class="crow"><div><b class="big">${fmt(tot.k)} cal</b><span class="of"> / ${fmt(g.k)}</span></div><div class="rem">${macroView() === 2 ? `<b>${fmt(g.k ? tot.k / g.k * 100 : 0)}%</b> della giornata` : `<b>${fmt(Math.abs(remain))}</b> ${remain >= 0 ? 'in meno' : 'in più'}`}</div></div>${bar(tot.k, g.k, remain < 0 ? 'over' : 'blue')}</section>`;
   const mc = [['C', 'Carboidrati', 'carb'], ['F', 'Grassi', 'fat'], ['P', 'Proteine', 'prot']];
-  h += `<section class="card macro"><button class="swapb" data-a="macroswap" aria-label="Mostra rimanenti">${IC.swap}</button><div class="mgrid">${mc.map(([x, l, c]) => { const v = S.macroRemain ? g[x] - tot[x] : tot[x]; return `<div><div class="lab">${l}${S.macroRemain ? '<small> rimanenti</small>' : ''}</div><div class="mv"><b>${fmt(v)} g</b><span class="of"> / ${fmt(g[x])}</span></div>${bar(tot[x], g[x], c)}</div>`; }).join('')}</div></section>`;
+  h += macroCard(g, tot, mc);
   const exp = S.pantry.filter(p => !p.base && p.exp && dayDiff(today(), p.exp) <= 1).sort((a, b) => a.exp.localeCompare(b.exp));
   if (exp.length && k === today()) h += `<button class="card alert" data-a="gopantry"><span class="ai">${IC.box}</span><span><b>Da usare presto</b><small>${esc(exp.slice(0, 4).map(p => p.n + ' (' + expText(p.exp) + ')').join(' · '))}</small></span>${IC.chev}</button>`;
   if (k === today()) { const pc = pendingCook(); if (pc.length) h += `<button class="card alert" data-a="rmopen"><span class="ai">${IC.check}</span><span><b>Hai cucinato?</b><small>${esc(pc.slice(0, 3).map(x => itemName(x.it)).join(' · '))}${pc.length > 3 ? '…' : ''}: manca la spunta Cucinato</small></span>${IC.chev}</button>`; }
@@ -809,11 +809,27 @@ function viewOggi() {
   h += `</div><button class="fab" data-a="add" data-m="${guessMeal()}" aria-label="Aggiungi alimento">${IC.plus}</button>`;
   return h;
 }
+/* ⇄ gira tra tre viste: mangiati, rimanenti, percentuali (quota delle calorie dai macro, con la tacca dell'obiettivo) */
+const MACRO_VIEWS = ['Mangiati', 'Rimanenti', 'Percentuali'];
+function macroView() { const v = S.settings.macroView; return v === 1 || v === 2 ? v : 0; }
+function macroPct(v) { const k = v.C * 4 + v.P * 4 + v.F * 9; return k > 0 ? { C: v.C * 4 / k * 100, P: v.P * 4 / k * 100, F: v.F * 9 / k * 100 } : { C: 0, P: 0, F: 0 }; }
+function macroCard(g, tot, mc) {
+  const mv = macroView(), nx = (mv + 1) % 3, pe = macroPct(tot), pg = macroPct(g);
+  return `<section class="card macro"><div class="mvh"><span>${MACRO_VIEWS[mv]}</span><button class="mvb" data-a="macroswap" aria-label="Mostra ${MACRO_VIEWS[nx].toLowerCase()}">${MACRO_VIEWS[nx]} ${IC.swap}</button></div><div class="mgrid">${mc.map(([x, l, c]) => {
+    if (mv === 2) { const d = Math.round(pe[x]) - Math.round(pg[x]); return `<div><div class="lab">${l}</div><div class="mv"><b>${fmt(pe[x])}%</b><span class="of"> / ${fmt(pg[x])}%</span></div><div class="bar ${c} tk"><i style="width:${Math.min(100, pe[x]).toFixed(1)}%"></i><u style="left:${pg[x].toFixed(1)}%"></u></div><small class="mvdf${Math.abs(d) >= 5 ? ' warn' : ''}">${d === 0 ? 'in linea' : (d > 0 ? '+' : '') + d + ' punti'}</small></div>`; }
+    const v = mv === 1 ? g[x] - tot[x] : tot[x];
+    return `<div><div class="lab">${l}</div><div class="mv"><b>${fmt(v)} g</b><span class="of">${mv === 1 ? ' restano' : ' / ' + fmt(g[x])}</span></div>${bar(tot[x], g[x], c)}${mv === 1 ? `<small class="mvdf">su ${fmt(g[x])} g</small>` : ''}</div>`;
+  }).join('')}</div>${mv === 2 ? '<p class="mvn">Quota delle calorie dai macro. La tacca è il tuo obiettivo.</p>' : ''}</section>`;
+}
 function guessMeal() { const hh = new Date().getHours(); return hh < 11 ? 'colazione' : hh < 15 ? 'pranzo' : hh < 18 ? 'snack' : 'cena'; }
+function mealPctLine(k, tot) {
+  const g = goalFor(k), p = macroPct(tot);
+  return `<small class="mpl">${fmt(tot.k)} cal · <span class="mshare">${fmt(g.k ? tot.k / g.k * 100 : 0)}% della giornata</span></small><span class="mpbar"><i class="c" style="width:${p.C.toFixed(1)}%"></i><i class="f" style="width:${p.F.toFixed(1)}%"></i><i class="p" style="width:${p.P.toFixed(1)}%"></i></span><small class="mpl">C ${fmt(p.C)}% · G ${fmt(p.F)}% · P ${fmt(p.P)}%</small>`;
+}
 function mealCard(k, m, l) {
   const d = S.days[k] || {}; const ents = d[m] || []; const plan = activeItems(k, m);
   const tot = V0(); for (const e of ents) vadd(tot, e.v); for (const it of plan) vadd(tot, itemVals(it)); const any = ents.length + plan.length;
-  let h = `<section class="card meal"><div class="mh"><span class="mi">${MEAL_IC[m]}</span><div class="mt"><b>${l}</b>${any ? `<small>${fmt(tot.k)} cal · C ${fmt(tot.C)}g G ${fmt(tot.F)}g P ${fmt(tot.P)}g</small>` : ''}</div>
+  let h = `<section class="card meal"><div class="mh"><span class="mi">${MEAL_IC[m]}</span><div class="mt"><b>${l}</b>${any ? (macroView() === 2 ? mealPctLine(k, tot) : `<small>${fmt(tot.k)} cal · C ${fmt(tot.C)}g G ${fmt(tot.F)}g P ${fmt(tot.P)}g</small>`) : ''}</div>
     <button class="ib" data-a="mealmenu" data-m="${m}" aria-label="Altre azioni">${IC.dots}</button><button class="pill" data-a="add" data-m="${m}">Registra</button></div>`;
   if (ents.length || plan.length) {
     h += '<div class="ml">';
@@ -3768,15 +3784,20 @@ function viewPastoVeloce(p) {
   const frL = lines.find(x => x.k === 'fr');
   return `<div class="pg-h"><button class="ib" data-a="back" aria-label="Indietro">${IC.back}</button><h1>Pasto veloce</h1><span class="sp"></span></div>
   <div class="wrap pv"><p class="sub">${esc(MEAL_LABEL[p.m])} di ${esc(relDay(p.k).toLowerCase())}. Scegli una fonte per gruppo: i grammi li calcolo io sulle calorie del gruppo; puoi cambiarli con − e +.</p>
-  <section class="card pvtot"><div class="pvk"><b>${fmt(tot.k)}</b> kcal<span>metodo: ~530 + fibre</span></div>
-  <div class="pvbar">${['c', 'p', 'f', 'v'].map(k => `<i style="width:${(kc(k) / T * 100).toFixed(1)}%;background:${PV[k].color}"></i>`).join('')}</div>
-  <div class="mgrid4"><div><b>${fmt(tot.C)} g</b><span>carbo</span></div><div><b>${fmt(tot.P)} g</b><span>proteine</span></div><div><b>${fmt(tot.F)} g</b><span>grassi</span></div><div><b>${fmt(kc('v'))}</b><span>kcal fibre</span></div></div></section>
+  ${s.man ? `<section class="card pvtot man"><div class="pvtag"><span>Valori a mano</span><button class="lnk" data-a="pvsrc">Torna alle fonti</button></div>
+  <button class="pvtb" data-a="pvman" aria-label="Cambia i valori a mano"><span class="pvk"><b class="udl">${fmt(s.man.k)}</b> kcal ${IC.edit || ''}</span>
+  <span class="mgrid4 m3"><span><b>${fmt(s.man.C)} g</b><span>carbo</span></span><span><b>${fmt(s.man.P)} g</b><span>proteine</span></span><span><b>${fmt(s.man.F)} g</b><span>grassi</span></span></span></button></section>
+  <p class="sub warn">Le fonti qui sotto non contano: aggiungo solo i valori scritti a mano. Scegline una per tornare alle fonti.</p><div class="pvoff">`
+  : `<section class="card pvtot"><button class="pvtb" data-a="pvman" aria-label="Scrivi kcal e macro a mano"><span class="pvk"><b class="udl">${fmt(tot.k)}</b> kcal<span>metodo: ~530 + fibre · tocca per scriverli a mano</span></span>
+  <span class="pvbar">${['c', 'p', 'f', 'v'].map(k => `<i style="width:${(kc(k) / T * 100).toFixed(1)}%;background:${PV[k].color}"></i>`).join('')}</span>
+  <span class="mgrid4"><span><b class="udl">${fmt(tot.C)} g</b><span>carbo</span></span><span><b class="udl">${fmt(tot.P)} g</b><span>proteine</span></span><span><b class="udl">${fmt(tot.F)} g</b><span>grassi</span></span><span><b>${fmt(kc('v'))}</b><span>kcal fibre</span></span></span></button></section>`}
   ${grp('c', 1, '~280 kcal')}${grp('p', 2, '~150 kcal')}${grp('f', 3, '~100 kcal')}${grp('v', 4, '~200 g')}
   <section class="card pvs"><div class="pvt"><i style="background:#8fd3a4"></i><h2>+ Un frutto</h2><span>1 pezzo</span></div><div class="chips">${chips('fr')}</div><p class="sub">${frL ? `${esc(frL.r[1])} · circa ${frL.g} g · ${fmt(frL.v.k)} kcal` : 'Nessun frutto'}</p></section>
-  <section class="card pvo"><label class="panchk"><input type="checkbox" id="pvpan" ${s.pan ? 'checked' : ''}><span><b>Togli dalla dispensa</b><small>Spenta: la dispensa non cambia</small></span></label>
+  ${s.man ? '</div>' : ''}
+  <section class="card pvo"${s.man ? ' hidden' : ''}><label class="panchk"><input type="checkbox" id="pvpan" ${s.pan ? 'checked' : ''}><span><b>Togli dalla dispensa</b><small>Spenta: la dispensa non cambia</small></span></label>
   <label class="panchk"><input type="checkbox" id="pvkeep" ${s.keep ? 'checked' : ''}><span><b>Salva tra i miei pasti</b><small>${s.keep ? esc('Lo salvo come "' + pvName(lines) + '"') : 'Per ritrovarlo pronto la prossima volta'}</small></span></label></section>
   <p class="sub">Valori: ${lines.every(L => L.per.src === 'CREA') ? 'tabelle CREA' : 'tabelle CREA dove le conosco, altrimenti valori medi'}. <button class="lnk" data-a="quickold" data-m="${p.m}">Solo una stima delle calorie</button></p>
-  <div class="stickyb"><button class="btn" data-a="pvok">Aggiungi a ${esc(MEAL_LABEL[p.m])} · ${fmt(tot.k)} kcal</button></div></div>`;
+  <div class="stickyb"><button class="btn" data-a="pvok">Aggiungi a ${esc(MEAL_LABEL[p.m])} · ${fmt(s.man ? s.man.k : tot.k)} kcal</button></div></div>`;
 }
 function pvName(lines) { const n = lines.filter(L => L.k === 'c' || L.k === 'p').map(L => L.r[1].toLowerCase()); return cap(n.join(' e ')); }
 /* un alimento per ogni fonte, con i valori per 100 g */
@@ -3785,8 +3806,40 @@ function pvFood(L) {
   const f = S.fmap[id] || { id, n: L.r[1], b: '', u: 'g', ul: 'g', sv: 100, src: 'pasto veloce', uses: 0, last: null };
   f.per = { k: r1(per.k), P: r1(per.P), C: r1(per.C), F: r1(per.F), fi: 0, su: 0, na: 0 }; return ensureFood(f);
 }
+/* Valori a mano: come l'aggiunta rapida, senza fonti. Le kcal seguono i macro (4 · 4 · 9) finché non le scrivi tu:
+   partendo dal pasto delle fonti tengo la piccola differenza delle sue kcal vere (fibre, valori delle tabelle), poi ogni grammo in più o in meno vale 4 o 9 kcal. */
+const PVM = [['k', 'Calorie', 'kcal', 10], ['C', 'Carboidrati', 'g', 5], ['P', 'Proteine', 'g', 5], ['F', 'Grassi', 'g', 1]];
+const kcalOf = v => Math.round((v.C || 0) * 4 + (v.P || 0) * 4 + (v.F || 0) * 9);
+function pvManSheet() {
+  const p = top(); if (!p || p.p !== 'pv') return; const s = pvState(p);
+  let d; if (s.man) d = Object.assign({}, s.man); else { const t = V0(); pvLines(s).forEach(L => vadd(t, L.v)); d = { k: Math.round(t.k), C: Math.round(t.C), P: Math.round(t.P), F: Math.round(t.F), kFree: false }; d.off = d.k - kcalOf(d); }
+  if (d.off == null) d.off = 0;
+  S.pvm = d;
+  sheet(`<h3>Valori a mano</h3><p class="sub">Come l'aggiunta rapida: scrivi i numeri, nessuna fonte. Parto dai valori del pasto attuale.</p>
+  <div class="pvm">${PVM.map(([f, l, u]) => `<div class="pvmr"><span class="pvml"><b>${l}</b><small id="pvmn-${f}">${f === 'k' ? '' : f === 'F' ? '9 kcal per grammo' : '4 kcal per grammo'}</small></span>
+  <button class="stp" data-a="pvmstep" data-f="${f}" data-d="-1" aria-label="Meno ${l.toLowerCase()}">−</button><label class="pvmi"><input id="pvm-${f}" type="text" inputmode="decimal" value="${d[f]}" aria-label="${l}"><span>${u}</span></label><button class="stp" data-a="pvmstep" data-f="${f}" data-d="1" aria-label="Più ${l.toLowerCase()}">+</button></div>`).join('')}</div>
+  <button class="lnk" id="pvmrel" data-a="pvmrel" hidden></button>
+  <div class="row2"><button class="btn ghost" data-a="closesheet">Annulla</button><button class="btn" data-a="pvmok">Usa questi valori</button></div>`);
+  pvmNote();
+}
+function pvmNum(f) { const el = $('#pvm-' + f); const v = parseFloat(String(el ? el.value : '').replace(',', '.')); return isNaN(v) || v < 0 ? 0 : v; }
+function pvmNote() {
+  const d = S.pvm; if (!d) return; const a = kcalOf(d) + (d.off || 0); const n = $('#pvmn-k'), b = $('#pvmrel');
+  if (n) { n.textContent = d.kFree ? (Math.round(d.k) === a ? 'scritte da te' : 'scritte da te · dai macro sarebbero ' + a) : 'seguono i macro (4 · 4 · 9)'; n.className = d.kFree && Math.round(d.k) !== a ? 'warn' : ''; }
+  if (b) { b.hidden = !d.kFree; b.textContent = 'Ricalcola le kcal dai macro (' + a + ')'; }
+}
+function pvmSync(f) { // un campo è cambiato: aggiorno lo stato; le kcal seguono i macro se non le hai scritte tu
+  const d = S.pvm; if (!d) return; d[f] = pvmNum(f);
+  if (f === 'k') d.kFree = true; else if (!d.kFree) { d.k = kcalOf(d) + (d.off || 0); const k = $('#pvm-k'); if (k) k.value = d.k; }
+  pvmNote();
+}
+function pvmStep(f, dir) { const st = PVM.find(x => x[0] === f)[3]; const el = $('#pvm-' + f); if (!el) return; el.value = Math.max(0, Math.round((pvmNum(f) + st * dir) / st) * st); pvmSync(f); }
+function pvmRelink() { const d = S.pvm; if (!d) return; d.kFree = false; d.k = kcalOf(d) + (d.off || 0); const k = $('#pvm-k'); if (k) k.value = d.k; pvmNote(); }
+function pvmOk() { const p = top(); if (!p || p.p !== 'pv' || !S.pvm) return; for (const [f] of PVM) S.pvm[f] = pvmNum(f); if (!S.pvm.kFree) S.pvm.k = kcalOf(S.pvm) + (S.pvm.off || 0); pvState(p).man = Object.assign({}, S.pvm); S.pvm = null; closeSheet(); render(); }
 function pvOk() {
-  const p = top(); if (!p || p.p !== 'pv') return; const s = pvState(p); const lines = pvLines(s);
+  const p = top(); if (!p || p.p !== 'pv') return; const s = pvState(p);
+  if (s.man) { const v = Object.assign(V0(), { k: s.man.k, C: s.man.C, P: s.man.P, F: s.man.F }); logEntry(p.k, p.m, { kind: 'quick', n: 'Pasto veloce (valori a mano)', v }); pop(); toast('Pasto veloce nel diario: ' + fmt(v.k) + ' kcal'); return; }
+  const lines = pvLines(s);
   S.settings.pvLast = { c: s.c, p: s.p, f: s.f, v: s.v, fr: s.fr }; save.settings();
   const items = [];
   for (const L of lines) { const f = pvFood(L); f.uses = (f.uses || 0) + 1; f.last = today(); items.push([f.id, L.g]); logEntry(p.k, p.m, { kind: 'food', ref: f.id, n: f.n, q: L.g, u: 'g', v: foodVals(f, L.g) }); }
@@ -4344,7 +4397,7 @@ function viewWelcome() {
 }
 
 /* ===== Avvio, disegno delle schermate, gestione dei tocchi ===== */
-const APP_VERSION = '1.9.5';
+const APP_VERSION = '1.9.6';
 const TABS = [['oggi', 'Diario'], ['ricette', 'Ricette'], ['spesa', 'Spesa'], ['progresso', 'Progresso']];
 function viewTab(t) { if (t === 'piano') { S.tab = 'oggi'; S.diaryView = 'settimana'; } return t === 'piano' || (t === 'oggi' && S.diaryView === 'settimana') ? viewPiano() : t === 'ricette' ? viewRicette() : t === 'spesa' ? viewSpesa() : t === 'progresso' ? viewProgresso() : viewOggi(); }
 function viewPage(p) {
@@ -4405,7 +4458,7 @@ const A = {
   // Oggi
   pickdate: () => pickDate(), day: d => { S.day = d.k; S.diaryView = 'giorno'; closeSheet(); render(); window.scrollTo(0, 0); },
   dview: d => { S.diaryView = d.v; if (d.v === 'settimana') S.planWk = monday(S.day); render(); window.scrollTo(0, 0); }, dpgo: () => { const v = $('#dp').value; if (v) S.day = v; closeSheet(); render(); },
-  settings: () => push({ p: 'settings' }), macroswap: () => { S.macroRemain = !S.macroRemain; render(); },
+  settings: () => push({ p: 'settings' }), macroswap: () => { S.settings.macroView = (macroView() + 1) % 3; save.settings(); render(); },
   gopantry: () => { S.shopTab = 'dispensa'; setTab('spesa'); },
   add: d => { S.addTab = 'tutti'; push({ p: 'add', k: S.day, m: d.m || guessMeal(), q: '' }); },
   mealmenu: (d, el) => { if (S.popFor === el) { closePop(); return; } mealMenu(d.m, el); }, editent: d => entrySheet(d.m, d.id),
@@ -4421,8 +4474,10 @@ const A = {
   again: d => { const k = S.day; const y = (S.days[addD(k, -1)] || {})[d.m] || []; for (const it of activeItems(addD(k, -1), d.m)) planDay(k)[d.m].push(dishCopy(it, k)); save.plan(); for (const c of cloneEntries(y)) logEntry(k, d.m, c); closeSheet(); render(); if (!y.length) { toast('Copiato da ieri'); return; } offerPantry(`${y.length} ${y.length === 1 ? 'voce copiata' : 'voci copiate'} da ieri`, k === today() ? entriesTakeLines(y) : []); },
   savemeal: d => push({ p: 'mealedit', draft: mealDraftFromDiary(S.day, d.m) }),
   saverec: d => { push({ p: 'recedit', draft: recipeDraftFromDiary(S.day, d.m) }); toast('Dai un nome alla ricetta e salva'); }, quick: d => { const t = top(); const m = d.m || (t && t.m) || guessMeal(); const k = (t && t.k) || S.day; closeSheet(); push({ p: 'pv', k, m }); }, quickold: d => quickSheet(d.m || guessMeal()),
-  pvpick: d => { const p = top(); const s = pvState(p); s[d.k] = d.id; if (d.k === 'v') s.gv = PV.v.g; else delete s.g[d.k]; render(); },
-  pvg: d => { const p = top(); const s = pvState(p); const L = pvLines(s).find(x => x.k === d.k); if (!L) return; const st = PV[d.k].step; const g = Math.max(st, L.g + st * +d.d); if (d.k === 'v') s.gv = g; else s.g[d.k] = g; render(); },
+  pvman: () => pvManSheet(), pvsrc: () => { const s = pvState(top()); s.man = null; render(); },
+  pvmstep: d => pvmStep(d.f, +d.d), pvmrel: () => pvmRelink(), pvmok: () => pvmOk(),
+  pvpick: d => { const p = top(); const s = pvState(p); s.man = null; s[d.k] = d.id; if (d.k === 'v') s.gv = PV.v.g; else delete s.g[d.k]; render(); },
+  pvg: d => { const p = top(); const s = pvState(p); s.man = null; const L = pvLines(s).find(x => x.k === d.k); if (!L) return; const st = PV[d.k].step; const g = Math.max(st, L.g + st * +d.d); if (d.k === 'v') s.gv = g; else s.g[d.k] = g; render(); },
   pvok: () => pvOk(),
   imptab: d => { top().tab = d.v; render(); window.scrollTo(0, 0); }, impfield: d => impField(d.k), impall: () => impAll(), impdone: () => impOk(), impnophoto: () => { const p = top(); p.photo = null; delete p.done.photo; render(); },
   impgo: async d => { const p = top(); p.i = Math.max(0, Math.min(p.imgs.length - 1, p.i + +d.d)); const im = p.imgs[p.i]; if (im.kind === 'pdf' && !im.url) { S.impBusy = 'Apro la pagina…'; render(); try { await impRenderPdf(im); } catch (e) { } S.impBusy = null; } render(); },
@@ -4641,6 +4696,7 @@ function syncMealField(el) {
 }
 document.addEventListener('input', e => {
   const el = e.target; if (syncMealField(el)) return;
+  if (el.id && el.id.startsWith('pvm-')) { pvmSync(el.id.slice(4)); return; }
   if (el.id === 'cwin') { cwInput(el); return; }
   if (el.dataset.impf) { const p = top(); if (p && p.p === 'imp') p.f[el.dataset.impf] = el.value; return; }
   if (el.id === 'gxw' || el.id === 'esw') { const o = el.id === 'gxw' ? S.gx : S.es; const v = parseFloat(String(el.value).replace(',', '.')); if (o && o.gpp && v > 0) { o.f = Math.round(v / o.gpp * 100) / 100; if (el.id === 'gxw') gxRedraw(); else { const d = $('#esdyn'); if (d) d.innerHTML = S.es.dyn(); } } return; }
@@ -4728,5 +4784,5 @@ async function boot() {
 }
 boot();
 
-window.__cdc = { version: APP_VERSION, recipesUsing, ideaItem, ideasSheet, panAisle, copySheet, copyOk, pantryHtml, importPack, exportPack, alternatives, loadScript, pieceW, save, Store, migrate, macroGoal, isSfizio, balanceScore, seasonHardOk, seasonSoft, calcSeasons, autoCats, migrateCats, macroDay, sweetPool, planCtx0, scoreRecipe, mainPool, offSeason, seasonAlts, recipeOffShare, STAGIONI, monthOf, pvLines, pvState, pvPer, cleanIngrLines, stripEmoji, joinStepLines, weekText, impDraft, impField, impStart, putawaySheet, shopCheck, dishPV, dishLines, recipeLines, dishCook, itemPan, dishCopy, dishMove, dishDelete, pendingCook, migrate17, activeItems, dayTotals, itemVals, needsFor, itemTakeLines, cookPortions, genUndo, dishSync, dishSetQ, dishMat, leftoverAdd, findPlanItem, leftoversOf, ocrClean, planItemSheet, reminderSheet, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar, realServ, portionCheck, ingredientEntries, logDish, cookPortions, famOf, ingProduct, recipeVals, needsFor, tuneDay, famRef, plateGrams, gPerPortion, findPlanItem, pantryPreview, foodTakeLine, consumePantry, setVar, scanVariant, NUTRI };
+window.__cdc = { version: APP_VERSION, recipesUsing, ideaItem, ideasSheet, panAisle, copySheet, copyOk, pantryHtml, macroView, pvManSheet, pvmOk, pvmStep, importPack, exportPack, alternatives, loadScript, pieceW, save, Store, migrate, macroGoal, isSfizio, balanceScore, seasonHardOk, seasonSoft, calcSeasons, autoCats, migrateCats, macroDay, sweetPool, planCtx0, scoreRecipe, mainPool, offSeason, seasonAlts, recipeOffShare, STAGIONI, monthOf, pvLines, pvState, pvPer, cleanIngrLines, stripEmoji, joinStepLines, weekText, impDraft, impField, impStart, putawaySheet, shopCheck, dishPV, dishLines, recipeLines, dishCook, itemPan, dishCopy, dishMove, dishDelete, pendingCook, migrate17, activeItems, dayTotals, itemVals, needsFor, itemTakeLines, cookPortions, genUndo, dishSync, dishSetQ, dishMat, leftoverAdd, findPlanItem, leftoversOf, ocrClean, planItemSheet, reminderSheet, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar, realServ, portionCheck, ingredientEntries, logDish, cookPortions, famOf, ingProduct, recipeVals, needsFor, tuneDay, famRef, plateGrams, gPerPortion, findPlanItem, pantryPreview, foodTakeLine, consumePantry, setVar, scanVariant, NUTRI };
 })();
