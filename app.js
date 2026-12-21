@@ -1,4 +1,4 @@
-/* Cucina di casa 1.9.6 */
+/* Cucina di casa 1.10 */
 (function () {
 'use strict';
 /* Cucina di casa: lettura degli ingredienti (quantità, nome, reparto) e stima di kcal e macro.
@@ -542,7 +542,7 @@ const Saver = {
 /* ---------- stato ---------- */
 const S = {
   ready: false, tab: 'oggi', stack: [], day: today(), planWk: monday(today()), progWk: monday(today()), progTab: 'calorie', progMode: 'settimana',
-  settings: clone(DEF_SETTINGS), foods: [], meals: [], recipes: [], plan: {}, days: {}, shop: { items: [] }, pantry: [],
+  settings: clone(DEF_SETTINGS), foods: [], meals: [], recipes: [], plan: {}, days: {}, shop: { items: [] }, pantry: [], body: { log: [], sites: ['collo', 'vita', 'fianchi'] },
   weeks: {}, stats: { rej: {}, pick: {} }, imgs: {}, imgURL: {}, rmap: {}, fmap: {}, mmap: {}, macroRemain: false, shopTab: 'lista', ricQ: '', ricF: new Set(), addTab: 'tutti'
 };
 const save = {
@@ -555,6 +555,7 @@ const save = {
   pantry: () => Saver.q('kv', 'pantry', () => S.pantry),
   weeks: () => Saver.q('kv', 'weeks', () => S.weeks),
   stats: () => Saver.q('kv', 'stats', () => S.stats),
+  body: () => Saver.q('kv', 'body', () => S.body),
   day: k => Saver.q('days', k, () => S.days[k])
 };
 
@@ -630,6 +631,7 @@ async function loadAll() {
   if (!(kv.settings && kv.settings.schedule)) S.settings.schedule = defaultSchedule(S.settings.habits);
   S.weeks = kv.weeks || {}; S.stats = kv.stats || { rej: {}, pick: {} };
   S.foods = kv.foods || []; S.meals = kv.meals || []; S.plan = kv.plan || {}; S.shop = kv.shop || { items: [] }; S.pantry = kv.pantry || [];
+  S.body = kv.body || bodyDef();
   S.recipes = mergeCore((kv.recipes || []).map(r => r));
   for (const r of S.recipes) if (!r.keys) prepRecipe(r);
   S.days = await Store.all('days');
@@ -642,9 +644,9 @@ async function loadAll() {
 async function importPack(pack, mode) {
   if (!pack || pack.app !== 'cucina-di-casa') throw new Error('Questo file non è un archivio di Cucina di casa.');
   const obj = x => x && typeof x === 'object' && !Array.isArray(x), arr = x => Array.isArray(x);
-  for (const [k, ok] of [['recipes', arr], ['foods', arr], ['meals', arr], ['pantry', arr], ['days', obj], ['plan', obj], ['img', obj], ['settings', obj]])
+  for (const [k, ok] of [['body', obj], ['recipes', arr], ['foods', arr], ['meals', arr], ['pantry', arr], ['days', obj], ['plan', obj], ['img', obj], ['settings', obj]])
     if (pack[k] != null && !ok(pack[k])) throw new Error('Il file è rovinato (' + k + '): non ho cambiato niente.');
-  const KEYS = ['settings', 'weeks', 'stats', 'foods', 'meals', 'recipes', 'plan', 'shop', 'pantry', 'days', 'rmap', 'fmap', 'mmap'];
+  const KEYS = ['settings', 'weeks', 'stats', 'foods', 'meals', 'recipes', 'plan', 'shop', 'pantry', 'body', 'days', 'rmap', 'fmap', 'mmap'];
   const old = {}; for (const k of KEYS) old[k] = S[k];
   try {
     S.settings = Object.assign(clone(DEF_SETTINGS), pack.settings || {});
@@ -653,6 +655,7 @@ async function importPack(pack, mode) {
     S.foods = pack.foods || []; S.meals = pack.meals || [];
     S.recipes = mergeCore((pack.recipes || []).map(r => prepRecipe(r)));
     S.plan = pack.plan || {}; S.shop = pack.shop || { items: [] }; S.pantry = pack.pantry || [];
+    S.body = pack.body && Array.isArray(pack.body.log) ? pack.body : (old.body && !pack.body ? old.body : bodyDef()); // un backup vecchio senza pesate non cancella quelle del telefono
     S.days = pack.days || {};
     migratePortions(); migrateNut(); migrate17();
     reindex();
@@ -661,7 +664,7 @@ async function importPack(pack, mode) {
   await Store.put('kv', 'settings', S.settings); await Store.put('kv', 'foods', S.foods); await Store.put('kv', 'meals', S.meals);
   await Store.put('kv', 'recipes', S.recipes.filter(r => r.origin !== 'core' || r.edited));
   await Store.put('kv', 'plan', S.plan); await Store.put('kv', 'shop', S.shop); await Store.put('kv', 'pantry', S.pantry);
-  await Store.put('kv', 'weeks', S.weeks); await Store.put('kv', 'stats', S.stats);
+  await Store.put('kv', 'weeks', S.weeks); await Store.put('kv', 'stats', S.stats); await Store.put('kv', 'body', S.body);
   for (const k in S.days) await Store.put('days', k, S.days[k]);
   for (const n in pack.img || {}) await Store.put('img', n, pack.img[n]);
   if (mode === 'replace') {
@@ -677,7 +680,7 @@ async function exportPack() {
   const recs = S.recipes.filter(r => r.origin !== 'core' || r.edited);
   const used = new Set(recs.map(r => r.img).filter(Boolean));
   const img = {}; for (const n of used) if (S.imgs[n]) img[n] = S.imgs[n];
-  return { app: 'cucina-di-casa', v: 2, created: new Date().toISOString(), settings: S.settings, foods: S.foods, meals: S.meals, recipes: recs, plan: S.plan, shop: S.shop, pantry: S.pantry, weeks: S.weeks, stats: S.stats, days: S.days, img };
+  return { app: 'cucina-di-casa', v: 2, created: new Date().toISOString(), settings: S.settings, foods: S.foods, meals: S.meals, recipes: recs, plan: S.plan, shop: S.shop, pantry: S.pantry, weeks: S.weeks, stats: S.stats, body: S.body, days: S.days, img };
 }
 
 /* ===== interfaccia: navigazione, icone, fogli, avvisi ===== */
@@ -810,15 +813,16 @@ function viewOggi() {
   return h;
 }
 /* ⇄ gira tra tre viste: mangiati, rimanenti, percentuali (quota delle calorie dai macro, con la tacca dell'obiettivo) */
-const MACRO_VIEWS = ['Mangiati', 'Rimanenti', 'Percentuali'];
+const MACRO_VIEWS = ['Mangiati', 'Restano', '%'];
 function macroView() { const v = S.settings.macroView; return v === 1 || v === 2 ? v : 0; }
 function macroPct(v) { const k = v.C * 4 + v.P * 4 + v.F * 9; return k > 0 ? { C: v.C * 4 / k * 100, P: v.P * 4 / k * 100, F: v.F * 9 / k * 100 } : { C: 0, P: 0, F: 0 }; }
 function macroCard(g, tot, mc) {
-  const mv = macroView(), nx = (mv + 1) % 3, pe = macroPct(tot), pg = macroPct(g);
-  return `<section class="card macro"><div class="mvh"><span>${MACRO_VIEWS[mv]}</span><button class="mvb" data-a="macroswap" aria-label="Mostra ${MACRO_VIEWS[nx].toLowerCase()}">${MACRO_VIEWS[nx]} ${IC.swap}</button></div><div class="mgrid">${mc.map(([x, l, c]) => {
+  const mv = macroView(), pe = macroPct(tot), pg = macroPct(g);
+  return `<section class="card macro"><div class="seg mvseg" role="group" aria-label="Come vedere i macro">${MACRO_VIEWS.map((l, i) => `<button class="${i === mv ? 'on' : ''}" data-a="macroview" data-v="${i}" aria-pressed="${i === mv}">${i === 2 ? 'Percentuali' : l}</button>`).join('')}</div><div class="mgrid">${mc.map(([x, l, c]) => {
+    if (mv === 2 && !(tot.C || tot.P || tot.F)) return `<div><div class="lab">${l}</div><div class="mv"><b>–</b><span class="of"> / ${fmt(pg[x])}%</span></div><div class="bar ${c} tk"><i style="width:0"></i><u style="left:${pg[x].toFixed(1)}%"></u></div><small class="mvdf">ancora niente</small></div>`;
     if (mv === 2) { const d = Math.round(pe[x]) - Math.round(pg[x]); return `<div><div class="lab">${l}</div><div class="mv"><b>${fmt(pe[x])}%</b><span class="of"> / ${fmt(pg[x])}%</span></div><div class="bar ${c} tk"><i style="width:${Math.min(100, pe[x]).toFixed(1)}%"></i><u style="left:${pg[x].toFixed(1)}%"></u></div><small class="mvdf${Math.abs(d) >= 5 ? ' warn' : ''}">${d === 0 ? 'in linea' : (d > 0 ? '+' : '') + d + ' punti'}</small></div>`; }
-    const v = mv === 1 ? g[x] - tot[x] : tot[x];
-    return `<div><div class="lab">${l}</div><div class="mv"><b>${fmt(v)} g</b><span class="of">${mv === 1 ? ' restano' : ' / ' + fmt(g[x])}</span></div>${bar(tot[x], g[x], c)}${mv === 1 ? `<small class="mvdf">su ${fmt(g[x])} g</small>` : ''}</div>`;
+    if (mv === 1) { const left = g[x] - tot[x]; return `<div><div class="lab">${l}</div><div class="mv"><b class="${left < 0 ? 'overv' : ''}">${fmt(Math.abs(left))} g</b><span class="of"> ${left < 0 ? 'in più' : 'restano'}</span></div>${left < 0 ? bar(1, 1, 'over') : bar(left, g[x], c)}<small class="mvdf">su ${fmt(g[x])} g</small></div>`; }
+    return `<div><div class="lab">${l}</div><div class="mv"><b>${fmt(tot[x])} g</b><span class="of"> / ${fmt(g[x])}</span></div>${bar(tot[x], g[x], c)}</div>`;
   }).join('')}</div>${mv === 2 ? '<p class="mvn">Quota delle calorie dai macro. La tacca è il tuo obiettivo.</p>' : ''}</section>`;
 }
 function guessMeal() { const hh = new Date().getHours(); return hh < 11 ? 'colazione' : hh < 15 ? 'pranzo' : hh < 18 ? 'snack' : 'cena'; }
@@ -4279,6 +4283,170 @@ function autoCats(r) {
 /* una volta: categorie dove mancano; pesce e carne non le metto se non ci sono */
 function migrateCats() { let n = 0; for (const r of S.recipes) if (!r.cats || !r.cats.length) { r.cats = autoCats(r); r.catsAuto = 1; n++; } if (n) save.recipes(); return n; }
 
+/* ===== Peso e misure (Impostazioni → Peso e misure) =====
+   S.body = { log: [{ id, d: 'AAAA-MM-GG', w: kg, c: { vita: cm, … }, bf: % massa grassa }], sites: ['collo', 'vita', 'fianchi'] }
+   - la linea di tendenza è una media mobile esponenziale che tiene conto dei giorni tra una pesata e l'altra
+     (ogni giorno pesa il 10%: un etto d'acqua in più non sposta quasi niente);
+   - il ritmo è la retta delle pesate delle ultime 6 settimane;
+   - il consumo stimato confronta le kcal medie del diario con quel ritmo (7.700 kcal ≈ 1 kg). */
+const BODY_SITES = [['collo', 'Collo'], ['petto', 'Petto'], ['vita', 'Vita'], ['fianchi', 'Fianchi'], ['braccio', 'Braccio'], ['coscia', 'Coscia'], ['polpaccio', 'Polpaccio']];
+const SITE_LABEL = Object.fromEntries(BODY_SITES);
+const KCAL_KG = 7700;
+function bodyDef() { return { log: [], sites: ['collo', 'vita', 'fianchi'] }; }
+function bodyLog() { return (S.body && S.body.log || []).slice().sort((a, b) => a.d.localeCompare(b.d)); }
+function numIt(v) { const x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(x) ? null : x; }
+const bLabel = k => dLabel(k) + (k.slice(0, 4) !== today().slice(0, 4) ? ' ' + k.slice(0, 4) : '');
+const kg1 = x => (Math.round(x * 10) / 10).toFixed(1).replace('.', ',');
+/* tendenza a ogni pesata */
+function bodyTrend(log) {
+  let t = null, prev = null; const out = [];
+  for (const e of log) { if (e.w == null) continue; if (t == null) t = e.w; else { const days = Math.max(1, dayDiff(prev, e.d)); t += (1 - Math.pow(0.9, days)) * (e.w - t); } prev = e.d; out.push({ d: e.d, w: e.w, t }); }
+  return out;
+}
+/* retta delle pesate tra due date: kg al giorno */
+function bodySlope(pts) {
+  if (pts.length < 3) return null; const x0 = pts[0].d; const X = pts.map(p => dayDiff(x0, p.d)), Y = pts.map(p => p.w); if (X[X.length - 1] < 14) return null;
+  const mx = X.reduce((a, b) => a + b, 0) / X.length, my = Y.reduce((a, b) => a + b, 0) / Y.length;
+  let n = 0, d = 0; X.forEach((x, i) => { n += (x - mx) * (Y[i] - my); d += (x - mx) * (x - mx); }); return d ? n / d : null;
+}
+function bodyRate(days = 42) {
+  const log = bodyLog().filter(e => e.w != null); if (!log.length) return null;
+  const end = log[log.length - 1].d; let from = addD(end, -days); let pts = log.filter(e => e.d >= from);
+  if (pts.length < 3) { from = addD(end, -days * 2); pts = log.filter(e => e.d >= from); }
+  const s = bodySlope(pts); return s == null ? null : { perWeek: s * 7, from: pts[0].d, to: end, n: pts.length };
+}
+/* consumo stimato: kcal medie dei giorni registrati + quello che dice il peso */
+function bodyTdee() {
+  const r = bodyRate(42); if (!r) return null; const t0 = today(); let n = 0, k = 0;
+  for (let d = r.from; d <= r.to && d < t0; d = addD(d, 1)) if (dayHas(d)) { k += dayTotals(d).k; n++; }
+  if (n < 14) return null; const intake = k / n; return { intake, tdee: intake - r.perWeek / 7 * KCAL_KG, rate: r, days: n };
+}
+/* grafico a linea: valori (punti) e tendenza (linea) */
+function lineSVG(pts, opt) {
+  const W = 340, H = opt.h || 200, L = 34, B = 26, T = 10, R = 6;
+  if (!pts.length) return '';
+  const xs = pts.map(p => dayDiff(pts[0].d, p.d)), span = Math.max(1, xs[xs.length - 1]);
+  const vals = pts.map(p => p.v).concat(pts.filter(p => p.t != null).map(p => p.t));
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = Math.max(opt.minSpan || 1, hi - lo) * 0.15; lo -= pad; hi += pad;
+  const st = [0.5, 1, 2, 5, 10, 20].find(s => (hi - lo) / s <= 5) || 50; lo = Math.floor(lo / st) * st; hi = Math.ceil(hi / st) * st;
+  const x = i => L + (W - L - R) * (xs[i] / span), y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  let s = `<svg class="chart wchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.label)}">`;
+  for (let v = lo; v <= hi + 1e-6; v += st) s += `<line x1="${L}" x2="${W - R}" y1="${r1(y(v))}" y2="${r1(y(v))}" class="grid"/><text x="${L - 6}" y="${r1(y(v) + 3.5)}" class="ax" text-anchor="end">${String(Math.round(v * 10) / 10).replace('.', ',')}</text>`;
+  // mesi sull'asse x
+  let mk = null, lx = -99; pts.forEach(p => { const m = p.d.slice(0, 7); if (m !== mk) { mk = m; const xi = Math.max(L, L + (W - L - R) * Math.max(0, dayDiff(pts[0].d, m + '-01')) / span); if (xi <= W - R - 14 && xi - lx >= 24) { s += `<text x="${r1(xi)}" y="${H - 8}" class="xs">${MM[+m.slice(5) - 1]}</text>`; lx = xi; } } }); // un mese per etichetta, senza sovrapporle
+  if (pts.some(p => p.t != null)) s += `<path class="trend" d="${pts.map((p, i) => (i ? 'L' : 'M') + r1(x(i)) + ',' + r1(y(p.t))).join('')}"/>`;
+  else if (pts.length > 1) s += `<path class="trend thin" d="${pts.map((p, i) => (i ? 'L' : 'M') + r1(x(i)) + ',' + r1(y(p.v))).join('')}"/>`;
+  pts.forEach((p, i) => { s += `<circle cx="${r1(x(i))}" cy="${r1(y(p.v))}" r="3.2" class="pt"><title>${esc(bLabel(p.d))}: ${String(p.v).replace('.', ',')} ${opt.unit}</title></circle>`; });
+  return s + '</svg>';
+}
+function bodyMetrics() { // cosa si può vedere nel grafico
+  const log = bodyLog(); const out = [['w', 'Peso']];
+  for (const [k, l] of BODY_SITES) if (log.some(e => e.c && e.c[k] != null)) out.push([k, l]);
+  if (log.some(e => e.bf != null)) out.push(['bf', 'Massa grassa']);
+  return out;
+}
+function viewPeso(p) {
+  if (!S.body) S.body = bodyDef();
+  const log = bodyLog(), wl = log.filter(e => e.w != null), last = wl[wl.length - 1], tr = bodyTrend(wl), tl = tr[tr.length - 1];
+  const range = p.range || '6m', metric = p.metric || 'w'; const t0 = today();
+  const from = range === 'all' ? '0000' : addD(t0, -({ '3m': 91, '6m': 182, '1a': 365 }[range]));
+  let chart = '', head = '';
+  if (metric === 'w') {
+    const pts = tr.filter(q => q.d >= from).map(q => ({ d: q.d, v: q.w, t: q.t }));
+    chart = pts.length ? lineSVG(pts, { label: 'Peso e tendenza', unit: 'kg' }) : '';
+    if (pts.length > 1) { const dv = pts[pts.length - 1].t - pts[0].t; head = `Tendenza nel periodo: <b>${dv > 0 ? '+' : ''}${kg1(dv)} kg</b>`; }
+  } else {
+    const get = e => metric === 'bf' ? e.bf : e.c && e.c[metric];
+    const pts = log.filter(e => e.d >= from && get(e) != null).map(e => ({ d: e.d, v: get(e) }));
+    chart = pts.length ? lineSVG(pts, { label: metric === 'bf' ? 'Massa grassa' : SITE_LABEL[metric], unit: metric === 'bf' ? '%' : 'cm', minSpan: 2 }) : '';
+    if (pts.length > 1) { const dv = pts[pts.length - 1].v - pts[0].v; head = `Nel periodo: <b>${dv > 0 ? '+' : ''}${kg1(dv)} ${metric === 'bf' ? 'punti' : 'cm'}</b>`; }
+  }
+  const rate = bodyRate(), td = bodyTdee();
+  const lastC = k => { for (let i = log.length - 1; i >= 0; i--) if (log[i].c && log[i].c[k] != null) return log[i]; return null; };
+  const firstC = (k, d0) => log.find(e => e.d >= d0 && e.c && e.c[k] != null);
+  const lastBf = [...log].reverse().find(e => e.bf != null);
+  let h = `<div class="pg-h"><button class="ib" data-a="back" aria-label="Indietro">${IC.back}</button><h1>Peso e misure</h1><span class="sp"></span></div><div class="wrap peso">`;
+  if (!wl.length) h += `<section class="card"><p class="sub">Ancora nessuna pesata. Aggiungine una o importa le pesate da MyFitnessPal (il file "Riepilogo-misure" dell'esportazione).</p></section>`;
+  else {
+    h += `<section class="card wsum"><div class="wbig"><span><b>${kg1(last.w)}</b> kg</span><small>ultima pesata · ${esc(bLabel(last.d))}</small></div>
+    <div class="wgrid"><div><b>${kg1(tl.t)} kg</b><span>tendenza</span></div><div><b>${rate ? (rate.perWeek > 0 ? '+' : '') + kg1(rate.perWeek) : '–'}</b><span>kg a settimana</span></div><div><b>${(tl.t - wl[0].w > 0 ? '+' : '') + kg1(tl.t - wl[0].w)} kg</b><span>dal ${esc(wl[0].d.slice(8, 10) + ' ' + MM[+wl[0].d.slice(5, 7) - 1])}</span></div></div></section>`;
+  }
+  h += `<div class="row2 pad0"><button class="btn" data-a="wadd">${IC.plus} Aggiungi pesata o misure</button></div>`;
+  const ms = bodyMetrics();
+  if (log.length) {
+    h += `<section class="card"><div class="chips">${ms.map(([k, l]) => `<button class="chip sm${metric === k ? ' on' : ''}" data-a="wmet" data-v="${k}">${l}</button>`).join('')}</div>
+    ${chart || '<p class="sub">Nessun dato in questo periodo.</p>'}${head ? `<p class="sub wh">${head}${metric === 'w' ? ' · i punti sono le pesate, la linea la tendenza' : ''}</p>` : ''}
+    <div class="seg wrange">${[['3m', '3 mesi'], ['6m', '6 mesi'], ['1a', 'Un anno'], ['all', 'Tutto']].map(([k, l]) => `<button class="${range === k ? 'on' : ''}" data-a="wrange" data-v="${k}">${l}</button>`).join('')}</div></section>`;
+  }
+  if (td) h += `<section class="card"><div class="lab">Consumo stimato</div><p class="wtd"><b>circa ${fmt(Math.round(td.tdee / 10) * 10)} kcal al giorno</b></p>
+    <p class="sub">Nelle ultime settimane hai registrato in media ${fmt(td.intake)} kcal (${td.days} giorni) e il peso è andato ${rate.perWeek > 0.02 ? 'su' : rate.perWeek < -0.02 ? 'giù' : 'quasi fermo'} di ${kg1(Math.abs(rate.perWeek))} kg a settimana. È il consumo misurato con il tuo modo di registrare: utile per decidere le calorie, non un valore di laboratorio.</p></section>`;
+  // circonferenze e massa grassa
+  const sites = S.body.sites || [];
+  const d30 = addD(t0, -30);
+  h += `<h3 class="sech">Misure facoltative</h3><section class="card"><p class="sub">Le circonferenze sono marcatori: se la vita scende mentre il peso resta fermo, stai perdendo grasso. Misura sempre nello stesso punto e alla stessa ora.</p>
+    <div class="wsites">${sites.map(k => { const e = lastC(k); const f = e && firstC(k, d30); const dv = e && f && f !== e ? e.c[k] - f.c[k] : null; return `<button class="wsite" data-a="wmet" data-v="${k}"><span>${SITE_LABEL[k]}</span><b>${e ? kg1(e.c[k]) + ' cm' : '–'}</b><small>${dv != null ? (dv > 0 ? '+' : '') + kg1(dv) + ' cm in 30 giorni' : e ? esc(bLabel(e.d)) : 'nessuna misura'}</small></button>`; }).join('')}
+    <button class="wsite" data-a="wmet" data-v="bf"><span>Massa grassa</span><b>${lastBf ? kg1(lastBf.bf) + '%' : '–'}</b><small>${lastBf ? (lastBf.w ? 'magra ' + kg1(lastBf.w * (1 - lastBf.bf / 100)) + ' kg · ' : '') + esc(bLabel(lastBf.d)) : 'dal nutrizionista'}</small></button></div>
+    <div class="lab">Circonferenze da seguire</div><div class="chips">${BODY_SITES.map(([k, l]) => `<button class="chip sm${sites.includes(k) ? ' on' : ''}" data-a="wsitet" data-v="${k}">${l}</button>`).join('')}</div></section>`;
+  if (log.length) h += `<h3 class="sech">Tutte le misure</h3><div class="card list">${log.slice().reverse().slice(0, p.all ? 999 : 15).map(e => { const ex = []; for (const [k, l] of BODY_SITES) if (e.c && e.c[k] != null) ex.push(l.toLowerCase() + ' ' + kg1(e.c[k])); if (e.bf != null) ex.push('grassa ' + kg1(e.bf) + '%');
+    return `<button class="lrow" data-a="wedit" data-id="${esc(e.id)}"><span><b>${e.w != null ? kg1(e.w) + ' kg' : 'Solo misure'}</b><small>${esc(bLabel(e.d))}${ex.length ? ' · ' + esc(ex.join(' · ')) : ''}</small></span>${IC.chev}</button>`; }).join('')}</div>${log.length > 15 && !p.all ? '<button class="lnk" data-a="wall">Mostra tutte</button>' : ''}`;
+  h += `<h3 class="sech">Importa</h3><div class="card list"><label class="lrow"><span><b>Importa pesate da un file</b><small>CSV di MyFitnessPal ("Riepilogo-misure") o di un'altra app: data e peso. Le date già presenti vengono aggiornate.</small></span>${IC.chev}<input type="file" id="wfile" accept=".csv,.txt,text/csv,text/plain" hidden></label></div>`;
+  return h + '</div>';
+}
+/* scheda per aggiungere o cambiare una misura */
+function weightSheet(id) {
+  const e = id ? (S.body.log || []).find(x => x.id === id) : null; const c = (e && e.c) || {}; const sites = S.body.sites || [];
+  const shown = BODY_SITES.filter(([k]) => sites.includes(k) || c[k] != null);
+  const open = e && (Object.keys(c).length || e.bf != null);
+  sheet(`<h3>${e ? 'Cambia la misura' : 'Nuova pesata'}</h3><form class="form" data-f="weight" data-id="${esc(id || '')}">
+  <label>Data<input name="d" type="date" value="${e ? e.d : today()}" max="${today()}" required></label>
+  <label>Peso (kg)<input name="w" type="text" inputmode="decimal" value="${e && e.w != null ? String(e.w).replace('.', ',') : ''}" placeholder="es. 72,3"></label>
+  <details class="full wdet"${open ? ' open' : ''}><summary>Misure facoltative</summary>
+  <div class="wfi">${shown.map(([k, l]) => `<label>${l} (cm)<input name="c_${k}" type="text" inputmode="decimal" value="${c[k] != null ? String(c[k]).replace('.', ',') : ''}"></label>`).join('')}
+  <label>Massa grassa (%)<input name="bf" type="text" inputmode="decimal" value="${e && e.bf != null ? String(e.bf).replace('.', ',') : ''}" placeholder="dal nutrizionista"></label>
+  <p class="sub full">La massa magra è il resto: 100 − massa grassa. Le circonferenze da mostrare si scelgono nella pagina Peso e misure.</p></div></details>
+  <div class="row2 full">${e ? `<button type="button" class="btn warn" data-a="wdel" data-id="${esc(e.id)}">Elimina</button>` : ''}<button class="btn" type="submit">Salva</button></div></form>`);
+}
+function weightSave(fd, id) {
+  if (!S.body) S.body = bodyDef();
+  const d = String(fd.get('d') || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { toast('Manca la data'); return false; }
+  const w = numIt(fd.get('w')); if (w != null && (w < 25 || w > 300)) { toast('Il peso non sembra giusto'); return false; }
+  const c = {}; for (const [k] of BODY_SITES) { const v = numIt(fd.get('c_' + k)); if (v != null && v > 0) c[k] = v; }
+  const bf = numIt(fd.get('bf')); if (bf != null && (bf <= 2 || bf >= 70)) { toast('La massa grassa va in percentuale (es. 18)'); return false; }
+  if (w == null && !Object.keys(c).length && bf == null) { toast('Scrivi almeno il peso o una misura'); return false; }
+  let e = id ? S.body.log.find(x => x.id === id) : null;
+  if (e) { e.d = d; e.w = w; e.c = c; e.bf = bf; } // cambio: vale quello che c'è nella scheda
+  else { e = S.body.log.find(x => x.d === d); if (!e) { e = { id: 'w' + uid(), d }; S.body.log.push(e); } if (w != null) e.w = w; e.c = Object.assign({}, e.c || {}, c); if (bf != null) e.bf = bf; } // stesso giorno: unisco
+  if (e.w == null) delete e.w; if (!e.c || !Object.keys(e.c).length) delete e.c; if (e.bf == null) delete e.bf;
+  save.body(); return true;
+}
+/* import: CSV con data e peso (MyFitnessPal: "Data,Peso" con 2026-09-10,73.9) */
+function parseWeightCSV(txt) {
+  const out = []; const lines = String(txt).replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return out;
+  const delim = lines[0].includes(';') ? ';' : lines[0].includes('\t') ? '\t' : ',';
+  const split = l => { const r = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === delim && !q) { r.push(cur); cur = ''; } else cur += ch; } r.push(cur); return r.map(x => x.trim()); };
+  const head = split(lines[0]).map(x => x.toLowerCase()); let wi = head.findIndex(x => /peso|weight|kg/.test(x)); const di = head.findIndex(x => /data|date|giorno/.test(x));
+  for (const l of lines) {
+    const cells = split(l); let d = null, w = null;
+    const dc = di >= 0 ? cells[di] : cells.find(x => /\d{4}-\d{2}-\d{2}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}/.test(x)); if (!dc) continue;
+    let m = dc.match(/(\d{4})-(\d{2})-(\d{2})/); if (m) d = `${m[1]}-${m[2]}-${m[3]}`; else { m = dc.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/); if (m) d = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
+    if (!d) continue;
+    const cand = wi >= 0 ? [cells[wi]] : cells.filter(x => x !== dc);
+    for (const x of cand) { const v = numIt(String(x || '').replace(/[^\d.,]/g, '')); if (v != null && v >= 25 && v <= 300) { w = v; break; } }
+    if (w != null) out.push({ d, w: Math.round(w * 10) / 10 });
+  }
+  return out;
+}
+async function importWeights(file) {
+  if (!S.body) S.body = bodyDef();
+  let rows; try { rows = parseWeightCSV(await file.text()); } catch (e) { rows = []; }
+  if (!rows.length) { toast('Nel file non ho trovato date e pesi'); return; }
+  let n = 0, u = 0;
+  for (const r of rows) { const e = S.body.log.find(x => x.d === r.d); if (e) { if (e.w !== r.w) { e.w = r.w; u++; } } else { S.body.log.push({ id: 'w' + uid(), d: r.d, w: r.w }); n++; } }
+  save.body(); render(); toast(`Pesate: ${n} nuove${u ? ', ' + u + ' aggiornate' : ''}, ${rows.length - n - u} già presenti`);
+}
+function bodySummary() { const wl = bodyLog().filter(e => e.w != null); if (!wl.length) return 'Pesate, circonferenze e massa grassa'; const l = wl[wl.length - 1]; const r = bodyRate(); return `${kg1(l.w)} kg il ${dLabel(l.d).toLowerCase()}${r ? ' · ' + (r.perWeek > 0 ? '+' : '') + kg1(r.perWeek) + ' kg a settimana' : ''}`; }
+
 /* ===== Impostazioni, i miei pasti, dati nel telefono, primo avvio ===== */
 const WD = [1, 2, 3, 4, 5, 6, 0];
 function goalLine(g) { return `${fmt(g.k)} cal · C ${fmt(g.C)} · P ${fmt(g.P)} · G ${fmt(g.F)}`; }
@@ -4291,6 +4459,7 @@ function viewSettings() {
   const sopts = (v, m) => SLOT_OPTS.filter(o => m === 'pranzo' || o[0] !== 'avanzo').map(([k, l]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${l}</option>`).join('');
   const gf = st.gofun || {};
   let h = `<div class="pg-h"><button class="ib" data-a="back" aria-label="Indietro">${IC.back}</button><h1>Impostazioni</h1><span class="sp"></span></div><div class="wrap set">
+  <div class="card list"><button class="lrow" data-a="peso"><span class="ai">${IC.progresso}</span><span><b>Peso e misure</b><small>${esc(bodySummary())}</small></span>${IC.chev}</button></div>
   <h3 class="sech">Obiettivi giornalieri</h3><div class="card list">
     <button class="lrow" data-a="goal" data-d="def"><span><b>Predefinito</b><small>${goalLine(G.def)}</small></span>${IC.chev}</button>
     ${WD.map(d => { const own = G.days && G.days[d]; return `<button class="lrow" data-a="goal" data-d="${d}"><span><b>${GGL[d]}</b><small>${own ? goalLine(Object.assign({}, G.def, own)) : 'come il predefinito'}</small></span>${own ? '<em class="tag">personalizzato</em>' : ''}${IC.chev}</button>`; }).join('')}
@@ -4397,13 +4566,13 @@ function viewWelcome() {
 }
 
 /* ===== Avvio, disegno delle schermate, gestione dei tocchi ===== */
-const APP_VERSION = '1.9.6';
+const APP_VERSION = '1.10';
 const TABS = [['oggi', 'Diario'], ['ricette', 'Ricette'], ['spesa', 'Spesa'], ['progresso', 'Progresso']];
 function viewTab(t) { if (t === 'piano') { S.tab = 'oggi'; S.diaryView = 'settimana'; } return t === 'piano' || (t === 'oggi' && S.diaryView === 'settimana') ? viewPiano() : t === 'ricette' ? viewRicette() : t === 'spesa' ? viewSpesa() : t === 'progresso' ? viewProgresso() : viewOggi(); }
 function viewPage(p) {
   switch (p.p) {
     case 'add': return viewAdd(p); case 'food': return viewFood(p); case 'foodedit': return viewFoodEdit(p); case 'scan': return viewScan(p);
-    case 'recipe': return viewRecipe(p); case 'recedit': return viewRecEdit(p); case 'settings': return viewSettings(); case 'mealedit': return viewMealEdit(p); case 'panadd': return viewPanAdd(p); case 'pv': return viewPastoVeloce(p); case 'imp': return viewImport(p);
+    case 'recipe': return viewRecipe(p); case 'recedit': return viewRecEdit(p); case 'settings': return viewSettings(); case 'peso': return viewPeso(p); case 'mealedit': return viewMealEdit(p); case 'panadd': return viewPanAdd(p); case 'pv': return viewPastoVeloce(p); case 'imp': return viewImport(p);
   }
   return '';
 }
@@ -4458,7 +4627,7 @@ const A = {
   // Oggi
   pickdate: () => pickDate(), day: d => { S.day = d.k; S.diaryView = 'giorno'; closeSheet(); render(); window.scrollTo(0, 0); },
   dview: d => { S.diaryView = d.v; if (d.v === 'settimana') S.planWk = monday(S.day); render(); window.scrollTo(0, 0); }, dpgo: () => { const v = $('#dp').value; if (v) S.day = v; closeSheet(); render(); },
-  settings: () => push({ p: 'settings' }), macroswap: () => { S.settings.macroView = (macroView() + 1) % 3; save.settings(); render(); },
+  settings: () => push({ p: 'settings' }), macroswap: () => { S.settings.macroView = (macroView() + 1) % 3; save.settings(); render(); }, macroview: d => { S.settings.macroView = +d.v; save.settings(); render(); },
   gopantry: () => { S.shopTab = 'dispensa'; setTab('spesa'); },
   add: d => { S.addTab = 'tutti'; push({ p: 'add', k: S.day, m: d.m || guessMeal(), q: '' }); },
   mealmenu: (d, el) => { if (S.popFor === el) { closePop(); return; } mealMenu(d.m, el); }, editent: d => entrySheet(d.m, d.id),
@@ -4474,6 +4643,10 @@ const A = {
   again: d => { const k = S.day; const y = (S.days[addD(k, -1)] || {})[d.m] || []; for (const it of activeItems(addD(k, -1), d.m)) planDay(k)[d.m].push(dishCopy(it, k)); save.plan(); for (const c of cloneEntries(y)) logEntry(k, d.m, c); closeSheet(); render(); if (!y.length) { toast('Copiato da ieri'); return; } offerPantry(`${y.length} ${y.length === 1 ? 'voce copiata' : 'voci copiate'} da ieri`, k === today() ? entriesTakeLines(y) : []); },
   savemeal: d => push({ p: 'mealedit', draft: mealDraftFromDiary(S.day, d.m) }),
   saverec: d => { push({ p: 'recedit', draft: recipeDraftFromDiary(S.day, d.m) }); toast('Dai un nome alla ricetta e salva'); }, quick: d => { const t = top(); const m = d.m || (t && t.m) || guessMeal(); const k = (t && t.k) || S.day; closeSheet(); push({ p: 'pv', k, m }); }, quickold: d => quickSheet(d.m || guessMeal()),
+  peso: () => push({ p: 'peso' }), wadd: () => weightSheet(null), wedit: d => weightSheet(d.id),
+  wdel: d => { const i = S.body.log.findIndex(x => x.id === d.id); if (i < 0) return; const [e] = S.body.log.splice(i, 1); save.body(); closeSheet(); render(); toast('Misura eliminata', () => { S.body.log.push(e); save.body(); render(); }); },
+  wmet: d => { const p = top(); if (p && p.p === 'peso') { p.metric = d.v; render(); } }, wrange: d => { const p = top(); if (p && p.p === 'peso') { p.range = d.v; render(); } }, wall: () => { const p = top(); if (p) { p.all = true; render(); } },
+  wsitet: d => { const s = S.body.sites || (S.body.sites = []); const i = s.indexOf(d.v); if (i >= 0) s.splice(i, 1); else s.splice(BODY_SITES.findIndex(x => x[0] === d.v), 0, d.v); S.body.sites = BODY_SITES.map(x => x[0]).filter(k => s.includes(k)); save.body(); render(); },
   pvman: () => pvManSheet(), pvsrc: () => { const s = pvState(top()); s.man = null; render(); },
   pvmstep: d => pvmStep(d.f, +d.d), pvmrel: () => pvmRelink(), pvmok: () => pvmOk(),
   pvpick: d => { const p = top(); const s = pvState(p); s.man = null; s[d.k] = d.id; if (d.k === 'v') s.gv = PV.v.g; else delete s.g[d.k]; render(); },
@@ -4658,7 +4831,8 @@ document.addEventListener('submit', e => {
       if (p && p.target === 'plan') { planDay(p.k)[m].push({ id: 'p' + uid(), t: 'quick', n, v, f: 1, cook: 'me', lock: true }); save.plan(); }
       else logEntry(p && p.k ? p.k : S.day, m, { kind: 'quick', n, v });
       closeSheet(); popToBeforeAdd(); toast(n + ': ' + fmt(v.k) + ' cal');
-    } else if (t === 'food') saveFoodForm(fd, top());
+    } else if (t === 'weight') { if (weightSave(fd, f.dataset.id)) { closeSheet(); render(); toast('Salvato'); } }
+    else if (t === 'food') saveFoodForm(fd, top());
     else if (t === 'code') { const c = String(fd.get('c') || '').replace(/\D/g, ''); if (c.length < 8) { toast('Servono almeno 8 cifre'); return; } closeSheet(); stopScan(); scanMsg('Cerco ' + c + '…'); onBarcode(c); }
     else if (t === 'goal') {
       const G = S.settings.goals; const v = { k: +fd.get('k') || 0, C: +fd.get('C') || 0, P: +fd.get('P') || 0, F: +fd.get('F') || 0 };
@@ -4713,6 +4887,7 @@ document.addEventListener('change', e => {
   else if (el.id === 'fdpan' && p) p.pan = el.checked;
   else if (el.id === 'scanfile' && el.files[0]) scanPhoto(el.files[0]);
   else if (el.id === 'impfile' && el.files[0]) doImport(el.files[0]);
+  else if (el.id === 'wfile' && el.files[0]) importWeights(el.files[0]);
   else if (el.id === 'rkfile' && el.files[0]) { closeSheet(); importRecipeKeeper(el.files[0]); }
   else if (el.id === 'pdffile' && el.files[0]) { S.ocrImg = null; closeSheet(); impStart('pdf', el.files[0]); }
   else if (el.id === 'photofile' && el.files[0]) { closeSheet(); impStart('photo', el.files[0]); }
@@ -4784,5 +4959,5 @@ async function boot() {
 }
 boot();
 
-window.__cdc = { version: APP_VERSION, recipesUsing, ideaItem, ideasSheet, panAisle, copySheet, copyOk, pantryHtml, macroView, pvManSheet, pvmOk, pvmStep, importPack, exportPack, alternatives, loadScript, pieceW, save, Store, migrate, macroGoal, isSfizio, balanceScore, seasonHardOk, seasonSoft, calcSeasons, autoCats, migrateCats, macroDay, sweetPool, planCtx0, scoreRecipe, mainPool, offSeason, seasonAlts, recipeOffShare, STAGIONI, monthOf, pvLines, pvState, pvPer, cleanIngrLines, stripEmoji, joinStepLines, weekText, impDraft, impField, impStart, putawaySheet, shopCheck, dishPV, dishLines, recipeLines, dishCook, itemPan, dishCopy, dishMove, dishDelete, pendingCook, migrate17, activeItems, dayTotals, itemVals, needsFor, itemTakeLines, cookPortions, genUndo, dishSync, dishSetQ, dishMat, leftoverAdd, findPlanItem, leftoversOf, ocrClean, planItemSheet, reminderSheet, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar, realServ, portionCheck, ingredientEntries, logDish, cookPortions, famOf, ingProduct, recipeVals, needsFor, tuneDay, famRef, plateGrams, gPerPortion, findPlanItem, pantryPreview, foodTakeLine, consumePantry, setVar, scanVariant, NUTRI };
+window.__cdc = { version: APP_VERSION, recipesUsing, ideaItem, ideasSheet, panAisle, copySheet, copyOk, pantryHtml, macroView, pvManSheet, pvmOk, pvmStep, parseWeightCSV, bodyTrend, bodyRate, bodyTdee, weightSheet, importWeights, importPack, exportPack, alternatives, loadScript, pieceW, save, Store, migrate, macroGoal, isSfizio, balanceScore, seasonHardOk, seasonSoft, calcSeasons, autoCats, migrateCats, macroDay, sweetPool, planCtx0, scoreRecipe, mainPool, offSeason, seasonAlts, recipeOffShare, STAGIONI, monthOf, pvLines, pvState, pvPer, cleanIngrLines, stripEmoji, joinStepLines, weekText, impDraft, impField, impStart, putawaySheet, shopCheck, dishPV, dishLines, recipeLines, dishCook, itemPan, dishCopy, dishMove, dishDelete, pendingCook, migrate17, activeItems, dayTotals, itemVals, needsFor, itemTakeLines, cookPortions, genUndo, dishSync, dishSetQ, dishMat, leftoverAdd, findPlanItem, leftoversOf, ocrClean, planItemSheet, reminderSheet, NUTRI, S, render, generateWeek, makeShop, Store, variantOf, pantryAddText, consumePantry, logFromPlan, reindex, prepRecipe, planDay, mk, mergeScraps, isScrap, entryVar, realServ, portionCheck, ingredientEntries, logDish, cookPortions, famOf, ingProduct, recipeVals, needsFor, tuneDay, famRef, plateGrams, gPerPortion, findPlanItem, pantryPreview, foodTakeLine, consumePantry, setVar, scanVariant, NUTRI };
 })();
